@@ -1,6 +1,37 @@
-# Auto Agent 实时语音原型
+# Auto Agent · 大肥鱼
 
-在 Windows 浏览器开麦，用普通话和 DeepSeek Harness 对话。助手讲话时继续收音，短附和可以自然过去，确认插话后截停旧回复并收完新问题。大肥鱼根据语境接话，遇到需要后台核对的问题，可以一边说出有用的观察，一边等待结果。
+在 Windows 浏览器里用普通话和大肥鱼聊天。她能边说边听、区分附和与插话，也能记住上次聊到哪里。文字和语音共用同一段对话，查资料和执行任务由 DeepSeek Harness 负责。
+
+**[▶ 观看 31 秒有声演示](https://pxy1118.github.io/auto-agent/)**　·　[界面截图](#界面截图)　·　[本地启动](#启动)
+
+[![大肥鱼在桌面主界面挥手，点击观看演示](docs/media/desktop.png)](https://pxy1118.github.io/auto-agent/)
+
+## 同一句话，不同的表情
+
+「不行哦，最后一步可不能省。」左边的大肥鱼在劝你别跳步，右边的她在转述老师的话。留意她什么时候抬手、什么时候收回目光。
+
+[![劝阻与转述的 Live2D 动态对比，点击观看完整视频](docs/media/context.webp)](https://pxy1118.github.io/auto-agent/)
+
+[播放完整视频](https://pxy1118.github.io/auto-agent/) · [下载 MP4（约 10 MB）](https://raw.githubusercontent.com/pxy1118/auto-agent/gh-pages/auto-agent.mp4)
+
+视频含合成配音和中文字幕。前三组展示语境如何影响表情与动作，后两组对比 V8 和 V9 在被调侃、想办法时的表现。
+
+## 界面截图
+
+| 移动端首页 | 文字对话 | 跨会话记忆检索 |
+| :---: | :---: | :---: |
+| ![移动端的语音入口](docs/media/mobile.png) | ![继续聊在家练习摄影的方法](docs/media/chat.png) | ![搜索上次讨论的配音方案](docs/media/memory.png) |
+
+<details>
+<summary>查看桌面端换装对话 · 说「长裙子」，大肥鱼换装并切到全身视角</summary>
+
+![长裙与全身视角，以及右侧换装对话记录](docs/media/wardrobe.png)
+
+</details>
+
+> 大肥鱼 · 原画：神宫凉子。演示配音由 [Breeze TTS 2](https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE) 参考尹紫鹭幻想社（Bilibili）的[大肥鱼中文语音数据集](https://modelscope.cn/datasets/YinZilu/da-fei-yu-girl-voice-zh)（[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)）样本 `dwg_0053` 合成新台词。图片与视频仅用于非商业技术展示，代码的 MIT 许可不涵盖角色素材及音色。
+
+## 角色与记忆
 
 主界面默认启用大肥鱼的 [V9 语义编排](docs/语义编排V9-20261213.md)。自动模式播放语音时，DeepSeek 根据上下文和回复标出语气变化，本地模型控制视线、头、肩膀、重心和手势。每轮最多增加两次模型请求。打开「设置 → Live2D 动作预览」可单独试动作。点击角色后移动鼠标或拖动手指，她会用视线和食指跟随。也可以说「先看左上角，再转回来歪头笑」或「给我点点头」。首次部署角色时，在安装依赖后运行 `npm run live2d:assets` 从相邻的 Auto Live2D 导入资源。[角色模块](modules/live2d/README.md)
 
