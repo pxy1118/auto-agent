@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f8fd">
+<title>Auto Agent · 大肥鱼 Live2D 演示</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#132343;background:#f5f8fd;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:auto;padding:0 4vw}
+header,nav{display:flex;align-items:center;justify-content:space-between}
+header{padding:24px 0 20px;border-bottom:1px solid #dce4f0}
+strong{font-size:19px;letter-spacing:-.5px;display:flex;align-items:center;gap:9px}
+svg{width:29px;height:29px}
+a{color:#2258ad;text-underline-offset:3px}
+header a,nav a{text-decoration:none;font-weight:600;font-size:14px}
+section{display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:4%;align-items:center;margin:42px 0 32px}
+video{display:block;width:100%;aspect-ratio:144/97;background:#fff;border-radius:16px;box-shadow:0 10px 36px #27497912,0 0 0 1px #dae4f0}
+nav{color:#516582;margin-top:16px;font-size:13px}
+small{color:#2258ad;font-size:12px;font-weight:700;letter-spacing:1.6px}
+h1{font-size:26px;letter-spacing:-.7px;margin:5px 0}
+p{color:#516582;margin:4px 0 18px}
+button{width:100%;margin:2px 0;display:flex;align-items:center;gap:16px;background:transparent;border:0;border-radius:10px;padding:11px 12px;cursor:pointer;color:inherit;font:inherit;text-align:left}
+time{font:13px ui-monospace,monospace;color:#40659b}
+button:hover{background:#e9eff9}
+button[aria-current=true]{color:#174ba6;background:#deeaff;font-weight:650}
+footer{border-top:1px solid #dce4f0;padding:20px 0 32px;color:#516582;font-size:13px;line-height:1.9}
+@media(max-width:820px){section{display:block;margin:24px 0}aside{margin-top:24px}h1{font-size:23px}header{padding:16px 0}button{padding:9px 12px}nav{font-size:12px}nav a{font-size:13px}}
+</style>
+<main>
+<header>
+<strong><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2464cb"/><path d="M7 14v4m4.5-8v12M16 6v20m4.5-14v8M25 14v4" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>Auto Agent</strong>
+<a href="https://github.com/pxy1118/auto-agent">GitHub 仓库 ↗</a>
+</header>
+<section>
+<div>
+<video playsinline controls preload="metadata" poster="poster.webp" src="auto-agent.mp4" aria-label="大肥鱼的五组 Live2D 对比演示，含合成配音和画面字幕"></video>
+<nav><span>00:31　·　合成配音 / 中文字幕</span><a href="auto-agent.mp4" download>下载 MP4 ↓</a></nav>
+</div>
+<aside>
+<small>LIVE2D　/　大肥鱼</small>
+<h1>同一句话，不同的表情</h1>
+<p>前三段让大肥鱼在不同语境里说同一句话。后两段对比 V8 和 V9 的眼神、表情与手势。</p>
+<button data-start="0" aria-current="true"><time>00:00</time>听到喜讯与落榜消息</button>
+<button data-start="5.434"><time>00:05</time>分辨夸奖和反话</button>
+<button data-start="9.6"><time>00:09</time>劝阻与转述</button>
+<button data-start="14.967"><time>00:15</time>被调侃时的反应</button>
+<button data-start="23.434"><time>00:23</time>想到办法的那一刻</button>
+</aside>
+</section>
+<footer>
+大肥鱼 · 原画：神宫凉子。仅供非商业技术演示。<br>
+配音由 <a href="https://huggingface.co/BreezeBlue/Breeze-TTS-2/blob/main/LICENSE">Breeze TTS 2</a> 参考尹紫鹭幻想社（Bilibili）的<a href="https://modelscope.cn/datasets/YinZilu/da-fei-yu-girl-voice-zh">大肥鱼中文语音数据集</a>（<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>）样本 dwg_0053 合成，台词为本项目编写。
+</footer>
+</main>
+<script>
+const video = document.querySelector('video');
+const chapters = [...document.querySelectorAll('button')];
+for (const chapter of chapters) {
+  chapter.onclick = () => {
+    video.currentTime = Number(chapter.dataset.start);
+    video.play().catch(() => video.focus());
+  };
+}
+function markChapter() {
+  const active = chapters.filter(ch => Number(ch.dataset.start) <= video.currentTime).pop();
+  for (const ch of chapters) ch.setAttribute('aria-current', String(ch === active));
+}
+video.ontimeupdate = markChapter;
+video.onseeked = markChapter;
+</script>
+</html>
