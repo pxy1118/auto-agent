@@ -1,0 +1,17 @@
+node_modules/
+dist/
+models/
+data/
+modules/live2d/upstream/vendor/cubism/
+output/
+.playwright-cli/
+.env
+
+.env.*
+!.env.example
+*.sqlite*
+*.log
+*.pem
+*.key
+__pycache__/
+*.pyc

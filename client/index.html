@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
+  <title>大肥鱼 · Auto Agent</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="waveform" viewBox="0 0 24 24">
+      <path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/>
+    </symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24">
+      <path d="M12 6Q8 3.2 2.5 5v14Q8 17.2 12 20q4-2.8 9.5-1V5Q16 3.2 12 6v14"/>
+    </symbol>
+  </svg>
+  <main id="workspace" class="workspace">
+    <header class="masthead">
+      <div class="identity">
+        <span class="brand">
+          <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="currentColor" d="M18 2C8 2 2 8.3 2 17.3c0 5 2.4 8.6 5.6 11L7 33a1 1 0 0 0 1.4 1l6.3-2.5c1.1.2 2.2.3 3.3.3 10 0 16-6 16-14.8C34 8.2 28 2 18 2Z"/>
+            <use href="#waveform" x="6.8" y="5.7" width="22.4" height="22.4" stroke="white" stroke-linecap="round" stroke-width="2.45"/>
+          </svg>
+          Auto Agent
+        </span>
+        <span class="connection"><i aria-hidden="true"></i><span id="services">连接中</span></span>
+      </div>
+      <div class="top-actions">
+        <button id="end" class="tool end-button" type="button" aria-label="结束对话" title="结束对话" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" stroke="none"/></svg>
+          <span>结束对话</span>
+        </button>
+        <button id="transcript-toggle" class="tool" type="button" aria-label="对话记录" title="对话记录" aria-expanded="false" aria-controls="transcript">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v5h5M3.4 9a9 9 0 1 1 .4 7M12 7.5V12l3.2 2"/></svg>
+          <span>对话记录</span>
+        </button>
+        <button id="settings-toggle" class="tool square" type="button" aria-label="设置" title="设置" aria-haspopup="dialog" aria-controls="settings">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m9.5 4 .6-2h3.8l.6 2 2.3 1.4 2.2-.5 2 3.4-1.6 1.7v4l1.6 1.7-2 3.4-2.2-.5-2.3 1.4-.6 2h-3.8l-.6-2-2.3-1.4-2.2.5-2-3.4L4.6 14v-4L3 8.3l2-3.4 2.2.5Z"/>
+            <circle cx="12" cy="12" r="3.4"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="conversation">
+      <section class="stage" aria-labelledby="call-title">
+        <div id="visual" class="visual" data-state="idle">
+          <svg class="sky" viewBox="0 0 240 240" aria-hidden="true">
+            <path fill="#fff" opacity=".57" d="M0 105q18-17 36-7 12-7 22 8 19 1 24 14H0Zm240-42q-13-10-26 1-16-2-20 12-12-1-19 8h65Z"/>
+            <path fill="#fff" opacity=".72" d="M0 155q16-16 36-5 16-19 36-5l94 14q5-25 24-23 9-20 30-11 11-7 20-5v80H0Z"/>
+          </svg>
+          <svg class="glints" viewBox="0 0 360 240" aria-hidden="true">
+            <path fill="#70a6fc" d="M46 58q2 13 12 14-10 1-12 14-2-13-12-14 10-1 12-14m261 76q1.5 10 10 12-8.5 1-10 12-2-11-10-12 8-2 10-12"/>
+            <path fill="#b2d2ff" d="M63 42q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8m259 76q1 6 6 7-5 1-6 7-1-6-6-7 5-1 6-7"/>
+            <circle fill="#d3e6ff" cx="42" cy="161" r="4"/><circle fill="#bad8ff" cx="293" cy="60" r="3"/>
+          </svg>
+          <div class="portrait">
+            <div class="avatar-fallback" aria-hidden="true">
+              <svg class="icon"><use href="#waveform"/></svg>
+            </div>
+            <canvas id="avatar-canvas" role="img" aria-label="大肥鱼 Live2D 角色，点击后指尖跟随" title="点击后移动鼠标或拖动手指，让大肥鱼跟着指" hidden></canvas>
+            <span id="avatar-status" class="avatar-status" role="status" hidden></span>
+          </div>
+        </div>
+        <h1 id="call-title">大肥鱼</h1>
+        <div class="phase">
+          <span class="phase-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <p id="phase" role="status">正在连接</p>
+        </div>
+      </section>
+
+      <div class="dock">
+        <p id="error" class="error" role="alert" hidden></p>
+        <form id="composer" class="composer">
+          <textarea id="message" rows="1" placeholder="发消息给大肥鱼…" aria-label="消息" enterkeyhint="send"></textarea>
+          <div class="toolbar">
+            <label class="tool mode">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 7 9.5-5 9.5 5-9.5 5zM2.5 12l9.5 5 9.5-5M2.5 17l9.5 5 9.5-5"/></svg>
+              <span id="mode-label">自动模式</span>
+              <svg class="icon chevron" aria-hidden="true"><use href="#chevron"/></svg>
+              <select id="mode" aria-label="回复模式">
+                <option value="auto" data-label="自动模式" selected>自动 · 对话与 DSH 任务</option>
+                <option value="native" data-label="DSH 原生">DSH 原生 Agent</option>
+                <option value="single" data-label="单路模式">单路 · 对照</option>
+              </select>
+            </label>
+            <button id="memory-toggle" class="tool" type="button" aria-haspopup="dialog" aria-controls="settings" title="近期经历与长期记忆">
+              <svg class="icon" aria-hidden="true"><use href="#book"/></svg>记忆
+            </button>
+            <button id="start" class="voice-button" type="button" aria-label="开始对话" title="开启麦克风" disabled>
+              <svg class="icon voice-wave" aria-hidden="true"><use href="#waveform"/></svg>
+              <svg class="icon microphone" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
+              <span id="voice-label">语音</span>
+            </button>
+            <button id="send" class="send-button" type="submit" aria-label="发送消息" title="发送消息" disabled>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+            </button>
+          </div>
+        </form>
+        <div class="starters" role="group" aria-label="话题建议">
+          <button type="button" data-prompt="今天我们随便聊聊吧，你想聊些什么？">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 8.5 0 1 1-3.6 16.3L3 21l1.5-4.8A8.5 8.5 0 0 1 12 3Z"/><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.6"/></svg>
+            随便聊聊
+          </button>
+          <button type="button" data-prompt="帮我查一下">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+            查找资料
+          </button>
+          <button type="button" data-prompt="帮我制定一份计划，目标是">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5 2.5 2.5L16 13"/></svg>
+            制定计划
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="transcript" class="transcript" aria-labelledby="transcript-title" hidden>
+      <header class="transcript-header">
+        <h2 id="transcript-title">对话记录</h2>
+        <span id="transcript-phase" class="transcript-phase" aria-hidden="true" hidden></span>
+        <button id="transcript-close" class="tool square" type="button" aria-label="关闭对话记录" title="关闭对话记录">
+          <svg class="icon" aria-hidden="true"><use href="#cross"/></svg>
+        </button>
+      </header>
+      <div id="history" class="history" tabindex="0" aria-label="消息列表">
+        <div id="empty" class="empty">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2V6a3 3 0 0 1 3-3ZM7.5 9h9m-9 4h6"/></svg>
+          还没有消息
+        </div>
+        <div id="messages" role="log" aria-label="消息" aria-relevant="additions"></div>
+        <p id="partial" class="partial" aria-label="实时转写" hidden></p>
+      </div>
+    </aside>
+  </main>
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <div class="settings-panel">
+      <header class="settings-header">
+        <h2 id="settings-title">设置</h2>
+        <form method="dialog">
+          <button class="tool square" type="submit" aria-label="关闭设置" title="关闭设置" autofocus>
+            <svg class="icon" aria-hidden="true"><use href="#cross"/></svg>
+          </button>
+        </form>
+      </header>
+      <label class="capture"><input id="temporary" type="checkbox"> 临时对话</label>
+      <p class="capture">开始前选择。临时对话不读取或写入大肥鱼的跨会话记忆。模型服务和 DSH 仍有各自的记录。</p>
+      <label class="capture"><input id="preview" type="checkbox" checked> 提前准备闲聊回复</label>
+      <p class="capture">自动模式会把稳定的闲聊转写提前发给当前模型。关闭后等你说完再发送。</p>
+      <details id="acting-preview" class="measurement" hidden>
+        <summary>Live2D 动作预览</summary>
+        <div class="acting-picker">
+          <select id="acting-name" aria-label="选择动作"></select>
+          <select id="acting-variant" aria-label="选择动作版本"></select>
+          <button type="button" id="acting-play" class="secondary">播放动作</button>
+        </div>
+        <p class="capture" id="acting-note" role="status">无需开麦。也可以直接点一下角色，再移动鼠标或拖动手指，让她跟着指。</p>
+      </details>
+      <details id="memories" class="measurement">
+        <summary>记忆</summary>
+        <div class="memory-switch">
+          <button id="recent-tab" type="button" aria-pressed="true">近期经历</button>
+          <button id="profile-tab" type="button" aria-pressed="false">长期记忆</button>
+        </div>
+        <p class="capture" id="memory-status"></p>
+        <p class="capture" id="memory-hint">经历保存在本机，先淡忘细节，再清除概要。智能记忆会把本轮对话和候选记忆发给当前模型整理、筛选，产生额外调用。临时对话不参与。</p>
+        <div class="memory-filter">
+          <input type="search" id="memory-filter" placeholder="搜索原话或内容" aria-label="搜索记忆">
+          <button type="button" id="memory-refresh" class="secondary">刷新</button>
+        </div>
+        <p class="capture" id="memory-feedback" role="status"></p>
+        <div id="memory-list"></div>
+      </details>
+      <details class="measurement">
+        <summary>延迟与运行状态</summary>
+        <p id="capture" class="capture">麦克风关闭</p>
+        <dl>
+          <div><dt>识别</dt><dd id="recognition">准备中</dd></div>
+          <div><dt>合成</dt><dd id="synthesis">准备中</dd></div>
+          <div><dt>模型</dt><dd id="model">准备中</dd></div>
+          <div><dt>人格与记忆</dt><dd id="character">准备中</dd></div>
+          <div><dt>情感与动作</dt><dd id="performance">准备中</dd></div>
+          <div><dt>麦克风</dt><dd id="device-in">—</dd></div>
+          <div><dt>音频输出</dt><dd id="device-out">—</dd></div>
+          <div><dt>首句</dt><dd id="latency-first">—</dd></div>
+          <div><dt>最近一次停声</dt><dd id="latency-stop">—</dd></div>
+          <div><dt>提前准备</dt><dd id="preview-stats">—</dd></div>
+        </dl>
+        <div class="measurement-tools">
+          <label><input id="record" type="checkbox"> 保留本次双声道测试录音</label>
+          <div>
+            <button id="download" class="secondary" type="button" disabled>下载本次会话测量</button>
+            <button id="download-audio" class="secondary" type="button" disabled>下载录音</button>
+          </div>
+        </div>
+      </details>
+      <button id="retry" class="secondary" type="button" hidden>重试 DSH</button>
+    </div>
+  </dialog>
+</body>
+</html>

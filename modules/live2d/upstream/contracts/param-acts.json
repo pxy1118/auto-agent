@@ -1,0 +1,117 @@
+{
+  "schema": "param.acts.v1",
+  "acts": [
+    {
+      "id": "lean-in",
+      "label": "凑近（大幅）",
+      "kind": "pose",
+      "duration_ms": 3600,
+      "transition": 0.2,
+      "scalable": true,
+      "params": [
+        { "id": "LeanInput", "to": -30 }
+      ]
+    },
+    {
+      "id": "lean-back",
+      "label": "后仰（大幅）",
+      "kind": "pose",
+      "duration_ms": 3600,
+      "transition": 0.2,
+      "scalable": true,
+      "params": [
+        { "id": "LeanInput", "to": 30 }
+      ]
+    },
+    {
+      "id": "side",
+      "label": "侧身（大幅）",
+      "kind": "pose",
+      "duration_ms": 3600,
+      "transition": 0.2,
+      "scalable": true,
+      "params": [
+        { "id": "PositionX", "to": 22 },
+        { "id": "AngleX", "to": 12 },
+        { "id": "AngleZ", "to": 6 }
+      ]
+    },
+    {
+      "id": "peek",
+      "label": "斜凑",
+      "kind": "pose",
+      "duration_ms": 3600,
+      "transition": 0.2,
+      "scalable": true,
+      "params": [
+        { "id": "LeanInput", "to": -22 },
+        { "id": "PositionX", "to": 16 },
+        { "id": "AngleZ", "to": 10 }
+      ]
+    },
+    {
+      "id": "tilt",
+      "label": "歪头（大幅）",
+      "kind": "pose",
+      "duration_ms": 3600,
+      "transition": 0.2,
+      "scalable": true,
+      "params": [
+        { "id": "AngleZ", "to": 28 }
+      ]
+    },
+    {
+      "id": "dazed",
+      "label": "发愣",
+      "kind": "pose",
+      "duration_ms": 4000,
+      "transition": 0.2,
+      "scalable": true,
+      "params": [
+        { "id": "Param11", "to": 6 }
+      ]
+    },
+    {
+      "id": "puff-cheek",
+      "label": "鼓腮",
+      "kind": "pose",
+      "duration_ms": 3000,
+      "transition": 0.2,
+      "scalable": false,
+      "params": [
+        { "id": "CheeckPuff", "to": 1 }
+      ]
+    },
+    {
+      "id": "pout-lips",
+      "label": "撅嘴",
+      "kind": "pose",
+      "duration_ms": 3000,
+      "transition": 0.2,
+      "scalable": false,
+      "params": [
+        { "id": "Mouthpucker", "to": 1 }
+      ]
+    },
+    {
+      "id": "wiggle",
+      "label": "扭腰（大幅）",
+      "kind": "wave",
+      "duration_ms": 3600,
+      "transition": 0.2,
+      "scalable": true,
+      "waves": [
+        { "id": "PositionX", "amp": 20, "hz": 0.9 },
+        { "id": "AngleZ", "amp": 8, "hz": 1, "phase": 0.1 },
+        { "id": "AngleX", "amp": 6, "hz": 0.5, "phase": 0.3 },
+        { "id": "LeanInput", "amp": -3, "hz": 1, "phase": 0.25 }
+      ],
+      "postWaves": [
+        { "id": "ParamBodyAngleZ", "amp": 22, "hz": 1 },
+        { "id": "HipAngleX", "amp": 18, "hz": 1, "phase": 0.12 },
+        { "id": "HipAngleZ", "amp": 8, "hz": 1, "phase": 0.15 },
+        { "id": "ParamBodyAngleRZ", "amp": 12, "hz": 1, "phase": 0.06 }
+      ]
+    }
+  ]
+}

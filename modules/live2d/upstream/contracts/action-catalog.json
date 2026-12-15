@@ -1,0 +1,263 @@
+{
+  "schema": "action.catalog.v1",
+  "actions": [
+    {
+      "id": "none",
+      "kind": "none",
+      "label": "无动作",
+      "emotion": null,
+      "variants": 1,
+      "default_hold_ms": 0,
+      "cooldown_group": "arm",
+      "intensity": [
+        0,
+        0
+      ],
+      "phases": []
+    },
+    {
+      "id": "wave",
+      "kind": "gesture",
+      "label": "张掌挥手",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1400,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "chest",
+      "kind": "gesture",
+      "label": "抚胸",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1400,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "grass",
+      "kind": "gesture",
+      "label": "狗尾草展示",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1800,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "point",
+      "kind": "gesture",
+      "label": "指出重点",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1400,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "thanks",
+      "kind": "gesture",
+      "label": "抚胸致谢",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1400,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": [],
+      "repeat_window_ms": 24000
+    },
+    {
+      "id": "explain",
+      "kind": "gesture",
+      "label": "身前说明",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1400,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "refuse",
+      "kind": "gesture",
+      "label": "示意停止",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1400,
+      "cooldown_group": "arm",
+      "intensity": [
+        0.6,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "lean",
+      "kind": "body",
+      "label": "前倾与回身",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 2200,
+      "cooldown_group": "body",
+      "intensity": [
+        0.4,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "sway",
+      "kind": "body",
+      "label": "躯干轻摇与重心转移",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 2200,
+      "cooldown_group": "body",
+      "intensity": [
+        0.4,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "nod",
+      "kind": "body",
+      "label": "点头与俯身",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 2200,
+      "cooldown_group": "body",
+      "intensity": [
+        0.4,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "tilt",
+      "kind": "body",
+      "label": "歪头与侧倾",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 2200,
+      "cooldown_group": "body",
+      "intensity": [
+        0.4,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "turn",
+      "kind": "body",
+      "label": "侧首与转身",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 2200,
+      "cooldown_group": "body",
+      "intensity": [
+        0.4,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "cajole",
+      "kind": "body",
+      "label": "撒娇 · 前倾轻扭",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 2200,
+      "cooldown_group": "body",
+      "intensity": [
+        0.4,
+        1
+      ],
+      "phases": [],
+      "eye_accents": [
+        null,
+        null,
+        "double_blink"
+      ]
+    },
+    {
+      "id": "shake",
+      "kind": "body",
+      "label": "摇头表达反对",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1900,
+      "cooldown_group": "body",
+      "intensity": [
+        0.3,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "tremble",
+      "kind": "body",
+      "label": "紧张与害怕的轻颤",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1900,
+      "cooldown_group": "body",
+      "intensity": [
+        0.3,
+        1
+      ],
+      "phases": []
+    },
+    {
+      "id": "proud",
+      "kind": "body",
+      "label": "得意 · 邀功与昂首",
+      "emotion": null,
+      "variants": 3,
+      "default_hold_ms": 1900,
+      "cooldown_group": "body",
+      "intensity": [
+        0.3,
+        1
+      ],
+      "phases": [],
+      "eye_accents": [
+        "double_blink",
+        "wink_right",
+        null
+      ]
+    },
+    {"id":"giggle","kind":"gesture","label":"掩嘴偷笑","emotion":null,"variants":3,"default_hold_ms":1650,"cooldown_group":"arm","intensity":[0.4,1],"phases":[],"planner_alias":"chest"},
+    {"id":"listen","kind":"gesture","label":"侧耳倾听","emotion":null,"variants":3,"default_hold_ms":1650,"cooldown_group":"arm","intensity":[0.4,1],"phases":[],"planner_alias":"lean"},
+    {"id":"ponder","kind":"gesture","label":"指尖抵脸思考","emotion":null,"variants":3,"default_hold_ms":1650,"cooldown_group":"arm","intensity":[0.4,1],"phases":[],"planner_alias":"point"},
+    {"id":"idea","kind":"gesture","label":"灵光一闪","emotion":null,"variants":3,"default_hold_ms":1650,"cooldown_group":"arm","intensity":[0.4,1],"phases":[],"planner_alias":"point"},
+    {"id":"wag","kind":"gesture","label":"摇手指","emotion":null,"variants":3,"default_hold_ms":1650,"cooldown_group":"arm","intensity":[0.4,1],"phases":[],"planner_alias":"refuse"},
+    {"id":"shy","kind":"body","label":"害羞偷看","emotion":null,"variants":3,"default_hold_ms":1400,"cooldown_group":"body","intensity":[0.4,1],"phases":[],"planner_alias":"tilt"},
+    {"id":"startle","kind":"body","label":"吓一跳","emotion":null,"variants":3,"default_hold_ms":1400,"cooldown_group":"body","intensity":[0.4,1],"phases":[],"planner_alias":"tremble"},
+    {"id":"scan","kind":"body","label":"东张西望","emotion":null,"variants":3,"default_hold_ms":1400,"cooldown_group":"body","intensity":[0.4,1],"phases":[],"planner_alias":"turn"},
+    {"id":"trace","kind":"gesture","label":"指尖跟随","emotion":null,"variants":3,"default_hold_ms":5600,"cooldown_group":"arm","intensity":[0.4,1],"phases":[],"planner_alias":"point"}
+  ]
+}

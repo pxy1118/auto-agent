@@ -1,0 +1,390 @@
+{
+  "schema": "emotion.bindings.v1",
+  "bindings": {
+    "admiration": {
+      "expression_profile": "admiration",
+      "action_ids": [
+        "lean"
+      ],
+      "title": "赞赏",
+      "description": "抬眼、舒眉，稍向前靠近",
+      "action": {
+        "id": "lean",
+        "variant": 0,
+        "strength": 0.65,
+        "hold_ms": 1700
+      }
+    },
+    "amusement": {
+      "expression_profile": "amusement",
+      "action_ids": [
+        "tilt"
+      ],
+      "title": "觉得有趣",
+      "description": "双眼眯起偏嘴笑，歪头；笑意不自动触发 wink",
+      "action": {
+        "id": "tilt",
+        "variant": 0,
+        "strength": 0.65,
+        "hold_ms": 1900
+      }
+    },
+    "anger": {
+      "expression_profile": "anger",
+      "action_ids": [
+        "turn"
+      ],
+      "title": "生气",
+      "description": "压眉抿嘴，侧首表达抗拒",
+      "action": {
+        "id": "turn",
+        "variant": 1,
+        "strength": 0.72,
+        "hold_ms": 1700
+      }
+    },
+    "annoyance": {
+      "expression_profile": "annoyance",
+      "action_ids": [
+        "turn"
+      ],
+      "title": "不耐烦",
+      "description": "半眯眼、鼓腮撅嘴，稍稍侧首",
+      "action": {
+        "id": "turn",
+        "variant": 1,
+        "strength": 0.5,
+        "hold_ms": 1400
+      }
+    },
+    "approval": {
+      "expression_profile": "approval",
+      "action_ids": [
+        "nod"
+      ],
+      "title": "赞同",
+      "description": "柔和眯眼笑，明确点头",
+      "action": {
+        "id": "nod",
+        "variant": 0,
+        "strength": 0.72,
+        "hold_ms": 1400
+      }
+    },
+    "caring": {
+      "expression_profile": "caring",
+      "action_ids": [
+        "lean"
+      ],
+      "title": "关心",
+      "description": "舒眉柔和注视，缓缓前倾",
+      "action": {
+        "id": "lean",
+        "variant": 1,
+        "strength": 0.6,
+        "hold_ms": 1900
+      }
+    },
+    "confusion": {
+      "expression_profile": "confusion",
+      "action_ids": [
+        "tilt"
+      ],
+      "title": "困惑",
+      "description": "一高一低的眉眼，左右歪头端详",
+      "action": {
+        "id": "tilt",
+        "variant": 2,
+        "strength": 0.7,
+        "hold_ms": 2200
+      }
+    },
+    "curiosity": {
+      "expression_profile": "curiosity",
+      "action_ids": [
+        "lean"
+      ],
+      "title": "好奇",
+      "description": "睁大双眼，歪头前倾凝视观众",
+      "action": {
+        "id": "lean",
+        "variant": 2,
+        "strength": 0.9,
+        "hold_ms": 2100
+      }
+    },
+    "desire": {
+      "expression_profile": "desire",
+      "action_ids": [
+        "cajole"
+      ],
+      "title": "期待与渴望",
+      "description": "半眯眼享受；亲近时靠近轻扭并眨眨眼",
+      "action": {
+        "id": "cajole",
+        "variant": 2,
+        "strength": 0.85,
+        "hold_ms": 2300
+      }
+    },
+    "disappointment": {
+      "expression_profile": "disappointment",
+      "action_ids": [
+        "nod"
+      ],
+      "title": "失望",
+      "description": "视线低垂、上眼睑放松，明显失落时黑脸",
+      "action": {
+        "id": "nod",
+        "variant": 0,
+        "strength": 0.4,
+        "hold_ms": 1400
+      }
+    },
+    "disapproval": {
+      "expression_profile": "disapproval",
+      "action_ids": [
+        "shake"
+      ],
+      "title": "不赞同",
+      "description": "侧目抿嘴，在反对语意处摇头",
+      "action": {
+        "id": "shake",
+        "variant": 0,
+        "strength": 0.75,
+        "hold_ms": 1500
+      }
+    },
+    "disgust": {
+      "expression_profile": "disgust",
+      "action_ids": [
+        "turn"
+      ],
+      "title": "厌恶",
+      "description": "收紧眼睑、歪嘴，转开视线",
+      "action": {
+        "id": "turn",
+        "variant": 0,
+        "strength": 0.65,
+        "hold_ms": 1700
+      }
+    },
+    "embarrassment": {
+      "expression_profile": "embarrassment",
+      "action_ids": [
+        "cajole"
+      ],
+      "title": "害羞",
+      "description": "侧下方避开视线，眯眼并明显脸红",
+      "action": {
+        "id": "cajole",
+        "variant": 1,
+        "strength": 0.58,
+        "hold_ms": 2400
+      }
+    },
+    "excitement": {
+      "expression_profile": "excitement",
+      "action_ids": [
+        "sway"
+      ],
+      "title": "兴奋",
+      "description": "笑眯眼，重心左右轻摇",
+      "action": {
+        "id": "sway",
+        "variant": 0,
+        "strength": 0.95,
+        "hold_ms": 2400
+      }
+    },
+    "fear": {
+      "expression_profile": "fear",
+      "action_ids": [
+        "tremble"
+      ],
+      "title": "害怕",
+      "description": "睁眼提内眉和冷汗，收身轻颤",
+      "action": {
+        "id": "tremble",
+        "variant": 0,
+        "strength": 0.7,
+        "hold_ms": 1900
+      }
+    },
+    "gratitude": {
+      "expression_profile": "gratitude",
+      "action_ids": [
+        "nod"
+      ],
+      "title": "感谢",
+      "description": "柔和眯眼、垂视，深浅两次点头",
+      "action": {
+        "id": "nod",
+        "variant": 1,
+        "strength": 0.72,
+        "hold_ms": 1600
+      }
+    },
+    "grief": {
+      "expression_profile": "grief",
+      "action_ids": [
+        "nod"
+      ],
+      "title": "悲痛",
+      "description": "望向侧下方，低垂眼睑并流泪",
+      "action": {
+        "id": "nod",
+        "variant": 0,
+        "strength": 0.5,
+        "hold_ms": 1600
+      }
+    },
+    "joy": {
+      "expression_profile": "joy",
+      "action_ids": [
+        "sway"
+      ],
+      "title": "开心",
+      "description": "双眼弯起、嘴角上扬，轻摇后靠近",
+      "action": {
+        "id": "sway",
+        "variant": 2,
+        "strength": 0.82,
+        "hold_ms": 2400
+      }
+    },
+    "love": {
+      "expression_profile": "love",
+      "action_ids": [
+        "cajole"
+      ],
+      "title": "亲昵",
+      "description": "温柔眯眼脸红，前倾并明显轻扭",
+      "action": {
+        "id": "cajole",
+        "variant": 0,
+        "strength": 0.95,
+        "hold_ms": 2400
+      }
+    },
+    "nervousness": {
+      "expression_profile": "nervousness",
+      "action_ids": [
+        "tremble"
+      ],
+      "title": "紧张",
+      "description": "回避视线，双手收住，身体微颤",
+      "action": {
+        "id": "tremble",
+        "variant": 1,
+        "strength": 0.55,
+        "hold_ms": 1900
+      }
+    },
+    "optimism": {
+      "expression_profile": "optimism",
+      "action_ids": [
+        "nod"
+      ],
+      "title": "乐观",
+      "description": "抬眼微笑，抬头后点头",
+      "action": {
+        "id": "nod",
+        "variant": 2,
+        "strength": 0.7,
+        "hold_ms": 1800
+      }
+    },
+    "pride": {
+      "expression_profile": "pride",
+      "action_ids": [
+        "proud"
+      ],
+      "title": "得意",
+      "description": "前倾邀功眨眨眼，或后仰昂首得意 wink",
+      "action": {
+        "id": "proud",
+        "variant": 0,
+        "strength": 0.8,
+        "hold_ms": 2100
+      }
+    },
+    "realization": {
+      "expression_profile": "realization",
+      "action_ids": [
+        "point"
+      ],
+      "title": "恍然大悟",
+      "description": "睁眼扬眉，在领悟处竖起食指",
+      "action": {
+        "id": "point",
+        "variant": 0,
+        "strength": 0.8,
+        "hold_ms": 1600
+      }
+    },
+    "relief": {
+      "expression_profile": "relief",
+      "action_ids": [
+        "chest"
+      ],
+      "title": "释然",
+      "description": "放松眉眼，抚胸松一口气",
+      "action": {
+        "id": "chest",
+        "variant": 0,
+        "strength": 0.65,
+        "hold_ms": 1700
+      }
+    },
+    "remorse": {
+      "expression_profile": "remorse",
+      "action_ids": [
+        "nod"
+      ],
+      "title": "懊悔",
+      "description": "视线避向侧下方，短暂挪动，收眉抿嘴",
+      "action": {
+        "id": "nod",
+        "variant": 0,
+        "strength": 0.42,
+        "hold_ms": 1800
+      }
+    },
+    "sadness": {
+      "expression_profile": "sadness",
+      "action_ids": [
+        "tilt"
+      ],
+      "title": "难过",
+      "description": "低垂视线和眼睑，泪眼与委屈眉",
+      "action": {
+        "id": "tilt",
+        "variant": 0,
+        "strength": 0.4,
+        "hold_ms": 1800
+      }
+    },
+    "surprise": {
+      "expression_profile": "surprise",
+      "action_ids": [
+        "lean"
+      ],
+      "title": "惊讶",
+      "description": "睁大眼睛、扬眉，歪头探身",
+      "action": {
+        "id": "lean",
+        "variant": 2,
+        "strength": 0.82,
+        "hold_ms": 1600
+      }
+    },
+    "neutral": {
+      "expression_profile": "neutral",
+      "action_ids": [],
+      "title": "平静",
+      "description": "放松眉眼，保持自然呼吸",
+      "action": null
+    }
+  }
+}

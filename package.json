@@ -1,0 +1,51 @@
+{
+  "name": "auto-agent-voice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "scripts": {
+    "memory:model": "npm run build && node scripts/memory-model.mjs",
+    "dsh:check": "npm ls --depth=0 @deepseek-ai/dsh-sdk-client && npm view @deepseek-ai/dsh-sdk-client dist-tags --json",
+    "dsh:verify": "npm test && node --env-file-if-exists=.env scripts/verify-live-dsh.mjs",
+    "memory:verify": "npm run build && node --env-file-if-exists=.env scripts/verify-memory-v12.mjs",
+    "memory:verify:v13": "npm run build && node --env-file-if-exists=.env scripts/verify-memory-v13.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs --if-needed && node --env-file-if-exists=.env dist/server/main.js",
+    "stop": "node scripts/stop.mjs",
+    "models:stop": "node dist/server/resident.js --stop",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "fixtures": "node --env-file-if-exists=.env scripts/fixtures.mjs",
+    "verify": "node --env-file-if-exists=.env scripts/verify.mjs",
+    "live2d:assets": "node scripts/import-live2d.mjs",
+    "character:voice": "node scripts/import-character-voice.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-authorization": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-credentials-local": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-deepseek-account": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-deepseek-auth": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm-deepseek-account": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm-deepseek-api-key": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-sdk-client": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-sdk-protocol": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tool-web": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-web": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-web-deepseek-api": "0.3.0-rc.2",
+    "fft.js": "4.0.4",
+    "onnxruntime-node": "1.31.1",
+    "sherpa-onnx-node": "2.0.4",
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/ws": "8.18.1",
+    "esbuild": "0.28.2",
+    "typescript": "5.8.3"
+  }
+}

@@ -1,0 +1,11 @@
+- id: credentials
+  config:
+    path: !!js process.env.AUTO_AGENT_DSH_CREDENTIAL_FILE
+- id: sandbox-policy
+  config:
+    mode: workspace-write
+    workspaceRoot: !!js process.cwd()
+- id: web
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: deepseek-fetch-api
