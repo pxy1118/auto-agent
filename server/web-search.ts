@@ -6,7 +6,7 @@ export type SearchHit = WebSource & { excerpt: string; publishedAt?: string };
 
 export const webSearch: ToolSchema = {
   name: 'web_search',
-  description: '用 DeepSeek 的原生检索查询真实网页。用户要求上网查资料，或问天气预报、新闻、时效性数据等，就调用这个工具。' +
+  description: '用 DeepSeek 的原生检索查询真实网页。用户要求查资料，或回答需要核实可能变化的公开信息（例如招聘岗位、活动安排、版本、天气或新闻）时主动使用。用户无需明确说“帮我查”。' +
     '查询只包含公开搜索所需的信息。天气用城市或区县及明确日期，省略住址、门牌和无关个人信息。',
   parameters: {
     type: 'object', additionalProperties: false, required: ['query'],
