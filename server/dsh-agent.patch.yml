@@ -9,3 +9,6 @@
   config:
     searchProvider: deepseek-search-api
     fetchProvider: deepseek-fetch-api
+- insert:
+    - id: fish-control
+      name: ./worker-control.mjs

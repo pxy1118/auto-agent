@@ -1,33 +1,3 @@
-import { clean } from './dialogue-policy.js';
-import type { Calculation } from '../shared/protocol.js';
-
-export class SpeechComposer {
-  static local(text: string) {
-    if (/^(?:你好|喂|大肥鱼)?你?在吗$/u.test(clean(text))) return '在呀。';
-  }
-  static guide(text: string) {
-    if (/故事|多讲|长一点|详细|展开|逐步|逐条|原文|全文/u.test(text)) {
-      return '直接从具体情节或核心观点说起，开头用一句短句。按自然段推进。短故事默认约一百字，除非明确要求更长。';
-    }
-    if (/吐槽|听我说|就想说|先别分析|别给建议/u.test(text)) return '留给对方接着说的空间，只回应一句具体感受。';
-    return (
-      '直接接对方的话，第一句简短完整，按说话的语意自然停顿。省去空泛开场白。' +
-      '普通回答一两句，尽量在四十字内说完。需要细讲时分段。歧义词先说日常本义。核实后的数字读全并带上单位。'
-    );
-  }
-  static amount(value: Calculation, user: string, previous: string) {
-    if (
-      !/元|块钱|多少钱|打.{1,3}折/u.test(previous + user) ||
-      /解释|步骤|过程|怎么算|列式|美元|日元|欧元|港元|百分|几折|多少(?:件|个|本|天|人|次|倍|份)|几(?:个|件|人|天|份|本|次|倍)/u.test(
-        user,
-      ) ||
-      /美元|日元|欧元|港元/u.test(previous)
-    )
-      return;
-    return '算下来是 ' + value.value + ' 元。';
-  }
-}
-
 export function spokenLinks(text: string) {
   return text.replace(/\[([^\]\n]{1,100})\]\([^)\n]+\)/gu, '$1');
 }

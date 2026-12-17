@@ -33,7 +33,15 @@ function sample(t: TestContext) {
     ctx.delivered(turn, 'complete');
     return turn;
   }
+  function assess(phase:'noted'|'open'|'closed',hours=96,prior=0,reinforce=false,shared=false){
+    const rows=store.recent.list(now);
+    const continuation=prior?rows[prior].id:undefined;
+    assert.ok(store.assess(rows[0].id,ctx.revision,now,{phase,hours,continuation,reinforce,shared,
+      links:continuation?[continuation]:[],importance:0.5,cues:'',summary:rows[0].gist,impression:''}));
+  }
   return {
+    assess,
+    picked:()=>store.recent.recall('',now,new Set(),store.recent.list(now).map(e=>e.id)),
     ctx,
     store,
     say,
@@ -110,7 +118,7 @@ test('一次性选择不会晋升为习惯，已识别的任务信息不进入�
   const store = new MemoryRepository(':memory:');
   const ctx = new CharacterContext(
     store,
-    async (user) => ({ kind: 'preference', label: '风格', evidence: user }),
+    async () => ({}),
     () => initial,
   );
   t.after(() => ctx.close());
@@ -130,24 +138,24 @@ test('一次性选择不会晋升为习惯，已识别的任务信息不进入�
 });
 
 test('V10 先保存确认输入，待回复时崩溃也不会伪造助手话语', (t) => {
-  const { ctx, list, read, pass } = sample(t);
+  const { ctx, list, read, pass,assess,picked } = sample(t);
   const turn = { turnId: 1, user: '我准备重做插图', assistant: ['尚未发布的草稿'] };
   ctx.confirm(turn);
   ctx.confirm(turn);
   assert.equal(list().length, 1);
   pass(40 * 60000);
   ctx.beginSession();
-  assert.equal(read('继续')!.events[0].delivery, 'pending');
-  assert.equal(read('继续')!.events[0].assistant, undefined);
+  assert.equal(read('插图')!.events[0].delivery, 'pending');
+  assert.equal(read('插图')!.events[0].assistant, undefined);
   assert.equal(read('上次聊到哪了')!.gap, '40分钟');
-  assert.equal(read('现在帮我讲一下月亮的形成'), undefined);
-  assert.equal(read('换个话题'), undefined);
+  assert.equal(read('现在帮我讲一下月亮的形成')?.events.length, 0);
+  assert.equal(read('换个话题')?.events.length, 0);
   pass(-hour);
   assert.match(read('接着说')!.gap, /未知/);
 });
 
 test('V10 实际 Conversation 重连能接上选择，不重复注入当前轮，不伪造用户输入', async (t) => {
-  const { ctx, list, pass } = sample(t);
+  const { ctx, list, pass,assess } = sample(t);
   const seen: DialogueContext[] = [];
   async function run(user: string) {
     await new Promise<void>((resolve, reject) => {
@@ -181,6 +189,7 @@ test('V10 实际 Conversation 重连能接上选择，不重复注入当前轮�
   await run('我在比较两版配音，第一版轻快，第二版舒缓，等下告诉你。');
   pass(15 * 60000);
   await run('我回来了。我选第二个，你还记得是哪一版吗？');
+  assess('closed',48,1);
   assert.equal(seen.length, 2);
   assert.equal(seen[0].recollection, undefined);
   assert.deepEqual(seen[1].history, []);
@@ -191,14 +200,15 @@ test('V10 实际 Conversation 重连能接上选择，不重复注入当前轮�
   assert.equal(list()[0].delivery, 'complete');
 });
 
-test('陈述决定和反问分开处理，假设和问句不会确认选择', (t) => {
-  const { say, list } = sample(t);
+test('未评估的记录不得自行判定进度，验证后的评估可更新状态', (t) => {
+  const { say, list,assess } = sample(t);
   for (const text of ['我选第几个？', '如果我选第二个，你觉得怎么样？', '我选第二个吗？']) {
     say(text);
-    assert.equal(list()[0].phase, 'open', text);
+    assert.equal(list()[0].phase, 'noted', text);
   }
   for (const text of ['我选第二个，你还记得是哪版吗？', '我选第二个你记得是哪一版吗']) {
     say(text);
+    assess('closed');
     assert.equal(list()[0].phase, 'closed', text);
   }
 });
@@ -232,9 +242,9 @@ test('V11 细节先失效，清理后库中只剩概要，过期不可召回且�
 });
 
 test('V11 唤起不续期，跨天主动提及会强化，琐事早于重要事件消退', (t) => {
-  const { ctx, say, pass, list, read } = sample(t);
-  say('我去倒杯水');
-  say('这次画展对我很重要');
+  const { ctx, say, pass, list, read,assess,picked } = sample(t);
+  say('我去倒杯水');assess('noted',2);
+  say('这次画展对我很重要');assess('noted',720);
   const [before, water] = list();
   assert.ok(before.halfLife > water.halfLife);
   pass(day);
@@ -248,74 +258,74 @@ test('V11 唤起不续期，跨天主动提及会强化，琐事早于重要事�
   }
   assert.deepEqual(list(), compacted);
   assert.ok(strength(before, initial + day) < 1);
-  say('我又去看画展了');
+  say('我又去看画展了');assess('noted',720,1,true);
   assert.equal(list()[0].topic, before.topic);
   assert.ok(list()[1].expires > before.expires);
   assert.equal(list()[1].mentions, 2);
   pass(125 * day);
   assert.ok(read('画展'));
   pass(140 * day);
-  assert.equal(read('画展'), undefined);
+  assert.equal(read('画展')?.events.length??0,0);
 });
 
 test('V12 昨天的困难与今天的结果串联，待办结束，不把计划和失败当成完成', (t) => {
-  const { ctx, say, pass, list, read } = sample(t);
-  say('我的陶瓷实验还没跑通，好烦。');
+  const { ctx, say, pass, list, read,assess,picked } = sample(t);
+  say('我的陶瓷实验还没跑通，好烦。');assess('open');
   assert.equal(list()[0].phase, 'open');
   pass(10 * hour);
   ctx.beginSession();
-  const next = read('我终于搞定了！')!;
+  const next=picked()!;
   assert.match(next.events[0].user!, /陶瓷/);
-  say('我终于搞定了！');
+  say('我终于搞定了！');assess('closed',96,1);
   const timeline = read('陶瓷实验')!;
   assert.equal(timeline.events.length, 2);
   assert.equal(timeline.events[0].state, 'closed');
   assert.equal(timeline.events[1].user, '我终于搞定了！');
-  assert.equal(read('你还记得我那只鹦鹉吗'), undefined);
-  assert.equal(read('今天的天气怎么样'), undefined);
+  assert.equal(read('你还记得我那只鹦鹉吗')?.events.length,0);
+  assert.equal(read('今天的天气怎么样')?.events.length,0);
 });
 
 test('V12 先确认有歧义的指代，不把两件事合并或误判结束', (t) => {
-  const { say, list, read, ctx } = sample(t);
-  say('我的绘图比赛还没完成');
-  say('明天要准备面试');
+  const { say, list, read, ctx,assess,picked } = sample(t);
+  say('我的绘图比赛还没完成');assess('open');
+  say('明天要准备面试');assess('open');
   ctx.beginSession();
   assert.notEqual(list()[0].topic, list()[1].topic);
-  assert.equal(read('我终于搞定了')?.ambiguous, true);
+  assert.equal(picked()?.ambiguous, true);
   assert.equal(read('面试')!.events.length, 1);
   assert.equal(read('比赛')!.events[0].state, 'open');
 });
 
 test('近期删除有并发保护，长期更正清除引用，其他主题不受影响', (t) => {
-  const { say, list, read, ctx, store } = sample(t);
-  say('记住，我的短片叫纸鲸');
+  const { say, list, read, ctx, store,assess,picked } = sample(t);
+  ctx.memory(say('记住，我的短片叫纸鲸'),'memory_save',{kind:'project',content:'我的短片叫纸鲸'});
   say('正在给纸鲸配乐', '纸鲸可以用钢琴。');
   say('今天尝试烤饼干');
   const old = list()[0];
-  say('饼干烤好了');
+  say('饼干烤好了');assess('closed',96,1);
   assert.equal(store.forgetRecent(old.topic, old.id, initial), false);
   const name = store.all()[0];
   store.revise(name, { ...name, content: '我的短片叫月光', label: '新片名', evidence: '月光' });
   assert.doesNotMatch(JSON.stringify(list()), /纸鲸/);
   assert.ok(read('烤饼干'));
-  assert.match(ctx.confirm({ turnId: 8, user: '忘掉饼干', assistant: [] })!, /忘掉/);
+  ctx.memory(say('忘掉饼干'),'memory_forget',{target:'饼干烤好了'});
   assert.equal(list().length, 0);
 });
 
 test('临时会话、敏感输入、拒存、播放草稿都不进入跨会话记忆', async (t) => {
-  const { ctx, say, read, list, store } = sample(t);
-  say('以后叫我小河');
+  const { ctx, say, read, list, store,assess,picked } = sample(t);
+  ctx.memory(say('以后叫我小河'),'memory_save',{kind:'address',content:'小河'});
   say('准备做一只猫咪玩偶');
   const before = list();
   say('密码是星星');
   say('我的手机号是测试内容');
-  say('我今天迟到了，不要记录');
+  ctx.memory(say('我今天迟到了，不要记录'),'memory_skip',{});
   ctx.beginSession(true);
   assert.equal(read('猫咪玩偶'), undefined);
   assert.doesNotMatch(JSON.stringify(ctx.snapshot([], '怎么称呼我')), /小河/);
   const turn = say('我平时喜欢乌龙茶');
   await ctx.heard(turn);
-  say('记住我的短片叫海盐');
+  assert.throws(()=>ctx.memory(say('记住我的短片叫海盐'),'memory_save',{kind:'project',content:'我的短片叫海盐'}));
   assert.deepEqual(list(), before);
   assert.equal(store.all().length, 1);
   ctx.beginSession();
@@ -323,7 +333,7 @@ test('临时会话、敏感输入、拒存、播放草稿都不进入跨会话�
 });
 
 test('多模态预留输入有隔离、时限和撤回，不写数据库或提升为事实', (t) => {
-  const { store, list } = sample(t);
+  const { store, list,assess,picked } = sample(t);
   const input = store.recent,
     reader: MemoryReader = input;
   const event = {
@@ -346,28 +356,28 @@ test('多模态预留输入有隔离、时限和撤回，不写数据库或提�
 });
 
 test('吃饭只是插曲，重启可接原话题，但重要结果不会给吃饭的细节续期', (t) => {
-  const { ctx, say, list, read, pass } = sample(t);
-  say('我今天在调试温控程序，忙了一下午还没跑通。');
-  say('我去吃个饭，回来再弄。');
+  const { ctx, say, list, read, pass,assess,picked } = sample(t);
+  say('我今天在调试温控程序，忙了一下午还没跑通。');assess('open');
+  say('我去吃个饭，回来再弄。');assess('noted',2,1);
   pass(40 * 60000);
   ctx.beginSession();
-  const welcome = read('我回来了')!;
+  const welcome=picked()!;
   assert.equal(welcome.events.length, 2);
   assert.equal(welcome.events[0].state, 'open');
   assert.equal(welcome.gap, '40分钟');
-  say('我终于搞定了！');
+  say('我终于搞定了！');assess('closed',96,2);
   pass(9 * hour);
   assert.doesNotMatch(JSON.stringify(list()), /吃个饭/);
   assert.equal(read('温控程序')!.events.at(-1)?.state, 'closed');
 });
 
 test('共同经历与强调延长保留，启动和临时会话都不改变上次见面时间', (t) => {
-  const { ctx, say, read, list, pass } = sample(t);
+  const { ctx, say, read, list, pass,assess,picked } = sample(t);
   say('这幅海报画的是小鲸鱼');
   const old = list()[0];
-  say('这件事对我很重要');
+  say('这件事对我很重要');assess('noted',720,1,true);
   assert.ok(list()[1].expires > old.expires);
-  say('咱们一起想出了海报的标题');
+  say('咱们一起想出了海报的标题');assess('closed',720,1,false,true);
   assert.equal(read('海报')!.events.at(-1)?.significance, 'shared');
   pass(hour);
   ctx.beginSession(true);
@@ -377,7 +387,7 @@ test('共同经历与强调延长保留，启动和临时会话都不改变上�
   assert.equal(read('隔了多久')!.gap, '2小时');
   assert.equal(
     ctx.confirm({ user: '我们上次聊天到现在隔了多久？', turnId: 1, assistant: [] }),
-    '离上次聊天大概有2小时了。',
+    undefined,
   );
 });
 
@@ -404,7 +414,9 @@ test('自动提取与近期经历联动删除，明确要求长期记住后不�
     store.all().map((e) => e.content),
     [one.user],
   );
-  ctx.confirm({ user: '记住，' + one.user, turnId: 2, assistant: [] });
+  const remember={ user: '记住，' + one.user, turnId: 2, assistant: [] };
+  ctx.confirm(remember);
+  ctx.memory(remember,'memory_save',{kind:'episode',content:one.user});
   assert.equal(store.all()[0].origin, 'explicit');
   await done('我终于把夏夜发布了');
   now += 130 * day;
@@ -416,7 +428,7 @@ test('自动提取与近期经历联动删除，明确要求长期记住后不�
 });
 
 test('真实播放回执路径只保留播完的句子，中断未播片段不入库', async (t) => {
-  const { ctx, read } = sample(t);
+  const { ctx, read,assess,picked } = sample(t);
   let finish!: () => void, fail!: (e: Error) => void;
   const done = new Promise<void>((resolve, reject) => {
     finish = resolve;
@@ -462,6 +474,6 @@ test('真实播放回执路径只保留播完的句子，中断未播片段不�
   call.submit('我在设计一座海底城');
   await done;
   ctx.beginSession();
-  assert.equal(read('接着说')?.events[0].assistant, '第一句话已经播完了。');
-  assert.equal(read('接着说')?.events[0].delivery, 'interrupted');
+  assert.equal(read('海底城')?.events[0].assistant, '第一句话已经播完了。');
+  assert.equal(read('海底城')?.events[0].delivery, 'interrupted');
 });

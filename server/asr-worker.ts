@@ -3,14 +3,14 @@ import { availableParallelism } from 'node:os';
 import { parentPort, Worker, workerData } from 'node:worker_threads';
 import { MIC_FRAME_MS, MIC_RATE } from '../shared/protocol.js';
 import { PlaybackEcho } from './echo.js';
-import { candidateText, isStop } from './dialogue-policy.js';
+import { candidateText } from './dialogue-policy.js';
 import { SpeechSegmenter, type Window } from './speech-segmenter.js';
 import type { NanoInput, NanoResult } from './nano.js';
 
 export type AsrInput =
   | { type: 'heard'; session: number; id: number; samples: Float32Array }
   | { type: 'frame'; pcm: ArrayBuffer; session: number; receivedAt: number }
-  | { type: 'finish'; session: number; segment: number; minimumSilenceMs: number; checkStop?: boolean }
+  | { type: 'finish'; session: number; segment: number; minimumSilenceMs: number; recheckShortAudio?: boolean }
   | { type: 'reset'; session: number };
 
 export type Observation = {
@@ -83,7 +83,7 @@ async function run() {
         lastContentFrame: number;
         decodeMs?: number;
         finishing: boolean;
-        checkStop?: boolean;
+        recheckShortAudio?: boolean;
       }
     | undefined;
 
@@ -116,7 +116,7 @@ async function run() {
 
   function resume() {
     active!.finishing = false;
-    active!.checkStop = false;
+    active!.recheckShortAudio = false;
     port.postMessage({ type: 'resumed', session, segment } satisfies AsrOutput);
   }
 
@@ -152,8 +152,8 @@ async function run() {
     }
     const head = through();
     if (a.speech.through >= head) {
-      if (a.finishing && a.checkStop) {
-        a.checkStop = false;
+      if (a.finishing && a.recheckShortAudio) {
+        a.recheckShortAudio = false;
         const samples = a.speech.shortClip(a.lastContentFrame);
         if (samples) {
           decoding = { id: ++nextId, session, segment, checking: a.lastVoiceFrame };
@@ -206,7 +206,7 @@ async function run() {
     if (job.heard !== undefined && job.session === session) {
       port.postMessage({ type: 'heard', id: job.heard, text: result.text, session } satisfies AsrOutput);
     } else if (a && job.session === session && job.segment === segment && job.checking !== undefined) {
-      if (a.finishing && a.lastVoiceFrame === job.checking && isStop(result.text)) {
+      if (a.finishing && a.lastVoiceFrame === job.checking && result.text.trim() && !a.text.trim()) {
         a.text = result.text;
         a.decodeMs = result.decodeMs;
       }
@@ -249,7 +249,7 @@ async function run() {
         return;
       }
       active.finishing = true;
-      active.checkStop = input.checkStop;
+      active.recheckShortAudio = input.recheckShortAudio;
       queueDecode();
       return;
     }

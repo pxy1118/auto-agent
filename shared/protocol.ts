@@ -16,6 +16,9 @@ export type WebSource = { title: string; url: string };
 export type TurnKey = { turnId: number; generation: number };
 export type TaskState = TurnKey & {
   type: 'task.state'; id: string; state: 'running' | 'waiting' | 'ended' | 'cancelled';
+  version?: number; silent?: boolean; stage?: string;
+  operation?: 'dispatch'|'result'|'consumed'|'continue_task'|'steer_task'|'pause_task'|'resume_task'|'cancel_task'|'set_delivery';
+  tool?:string; ok?:boolean;
   message: string; result?: string; sources?: WebSource[]; background?: boolean;
 };
 export type SentenceKey = TurnKey & { sentenceId: number };
@@ -40,11 +43,12 @@ export type ClientMessage =
 
 export type ConversationEvent =
   | { type: 'listening.state'; state: Listening; nod?: boolean }
-  | ({ type: 'speech.duck' | 'speech.hold' | 'speech.resume' | 'speech.cancel'; onsetAt?: number } & TurnKey)
+  | ({ type: 'speech.duck' | 'speech.hold' | 'speech.resume' | 'speech.cancel' | 'speech.retract'; onsetAt?: number } & TurnKey)
   | ({ type: 'task.announcement'; id: string } & TurnKey)
   | { type:'preview.state'; state:'started'|'reused'|'discarded'|'failed'; utteranceId:number; revision:number }
   | { type:'speech.prefix'; turnId:number; sentenceId:number; text:string }
   | ActingEvent
+  | ({type:'memory.updated';memory:'saved'|'changed'|'forgotten'}&TurnKey)
   | TaskState
   | { type: 'session.ready'; mode: Mode }
   | { type: 'session.voice'; enabled: boolean; requested: boolean; failure?: string }
@@ -78,4 +82,3 @@ export type TimedEvent = ConversationEvent & { at: number };
 export interface ConversationEventSink {
   publish(event: TimedEvent): void;
 }
-

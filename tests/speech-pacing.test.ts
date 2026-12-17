@@ -51,7 +51,7 @@ test('连读已经到齐的短句，逐句到达不等待，播完后可以单�
   const ledger = new PlaybackLedger(key, { turnId: 1, user: '', assistant: [] });
   ledger.finish({ ...key, sentenceId: 1, text: a + b, played: 24000, sent: 24000, started: true,
     audioDone: true, finished: false, stopped: false, chunks: [] }, true);
-  assert.equal(ledger.answer('上一句再说一遍'), b);
+  assert.equal(ledger.heard, b);
 });
 
 test('过长句子回退到完整分句，无标点时保留跨界金额和代理对', async () => {

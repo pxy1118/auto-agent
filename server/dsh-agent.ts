@@ -1,3 +1,4 @@
+import { WorkerBridge, type Control } from './bridge.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -5,26 +6,23 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DeepSeekHarness, type HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import type { ApprovalRequestResult, SdkUserQuestionRequest, SdkUserQuestionResult } from '@deepseek-ai/dsh-sdk-protocol';
-import type { ToolSchema } from '@deepseek-ai/dsh-llm';
 import { fetchMetaFromResult, searchMetaFromResult } from '@deepseek-ai/dsh-tool-web';
 import type { DshAnswer, DshPrompt } from '../shared/dsh.js';
 import type { WebSource } from '../shared/protocol.js';
 import { searchHits } from './web-search.js';
 
 export const nativeCapabilities = '你可以通过 DSH 在当前工作区查找、读写文件，运行 PowerShell 命令、处理数据、写代码和验证结果，也能检索网页、读取链接、组合多步操作。技能、插件、MCP 和子任务以当前 SDK 环境实际提供的为准。';
-export const dshAgentTool: ToolSchema = {
-  name: 'dsh_agent',
-  description: nativeCapabilities + '用户委托实际任务时调用，原话和近期上下文会自动转交。即使没点名 DSH，也可以用已有工具组合完成，或先检查可行性。' +
-    '只想聊天、问能力、问原理或听建议时直接回答。普通联网查天气和单次搜索用 web_search。不要用它操作角色。',
-  parameters: { type: 'object', properties: {}, additionalProperties: false },
-};
+
 
 export type DshScope = {
+  control?:Control;
+  tasks?:import('./tasks.js').TaskSlot;
+  release?:()=>void;
   busy?: boolean;
   sessionId: string;
   tool: (name: string) => void;
   ask: (prompt: DshPrompt, signal: AbortSignal) => Promise<DshAnswer>;
-  task?: (execute: (signal: AbortSignal, scope: DshScope) => Promise<DshResult>) => Promise<DshResult>;
+  task?: (execute: (signal: AbortSignal, scope: DshScope) => Promise<DshResult>, work?:import('./tasks.js').Work) => Promise<DshResult>;
 };
 export type DshResult = {
   text: string; complete: boolean; usedTools: boolean; sources: WebSource[];
@@ -34,34 +32,10 @@ export function hasEvidence(result?: DshResult) {
   return !!result?.complete && result.usedTools && result.tools.length > 0 && result.tools.every(tool => tool.status === 'ok');
 }
 type Run = { scope?: DshScope; signal: AbortSignal; calls: Map<string, string>; sessionIds: Set<string> };
-type Worker = { harness: DeepSeekHarness; sessions: Set<string> };
+type Worker = { bridge:WorkerBridge; harness: DeepSeekHarness; sessions: Set<string> };
 
 const patch = fileURLToPath(new URL('../../server/dsh-agent.patch.yml', import.meta.url));
 const appRoot = fileURLToPath(new URL('../../', import.meta.url));
-
-// The SDK route and the planner use the same decision. Mentioning DSH in a
-// quote, report or capability question is not a request to launch it.
-export function nativeIntent(text: string): 'request' | 'discussion' | 'auto' {
-  const value = text.normalize('NFKC').trim();
-  const question = value.replace(/\s/gu, '').replace(/^(?:大肥鱼)?(?:你|DSH)?(?:现在|到底)?/iu, '');
-  const skill = question.replace(/^(?:能不能|可不可以|可以|能|会不会|会)(?:直接|自己)?(?:(?:通过|使用|用)DSH)?(?:直接|帮我)?/iu, '');
-  if (skill !== question &&
-      /^(?:打开|访问|查看|看|读写|读|读取|写|修改|编辑|操作|运行|执行|控制)(?:本地|电脑上|工作区|我的)?的?(?:文件|目录|命令|程序|电脑|浏览器|代码|脚本|终端)(?:吗|么|嘛|呢)?[。?]*$/u.test(skill)) return 'discussion';
-  const named = /\b(?:DSH|ask_user_question|plugin_manager|mcp__[\w-]+)\b/iu;
-  if (!named.test(value)) return 'auto';
-  const before = value.slice(0, value.search(named)).trim();
-  if (/(?:不用|不要|不必|无需|禁止|不允许|不需要|不想|别|不许|没用|没让|不通过|不调用|不使用|不让|不交给)[^。！？!?]{0,24}(?:DSH|ask_user_question|plugin_manager|mcp__)/iu.test(value) ||
-      /(?:如果|假如|假设|要是|比如|举例|例子|引用|台词|怎么|如何|为什么|[“「『"'‘])/u.test(before) ||
-      /(?:这句话|什么意思|意味着什么|会怎样|会怎么样|有什么好处|有什么区别|有什么作用|是做什么|能做什么|只是问|只想了解)/u.test(value) ||
-      /(?:^|[，,。！？!?\s])(?:我|他|她|我们|他们)(?:刚才|之前|以前|已经|曾经|昨天|今天|正在|刚|在)?(?:使用|调用|用|让|通过|交给)(?:原生的?)?$/u.test(before) ||
-      /DSH\s*(?:都|还)?(?:能|可以|会)?(?:做什么|做哪些|干什么|干嘛|干啥|有(?:哪些|什么)(?:能力|功能|工具))/iu.test(value) ||
-      /DSH\s*(?:可以吗|吗|么|呢|有什么用|是(?:什么|谁)|需要什么|[？?])[\s。？?]*$/iu.test(value) ||
-      /(?:只|直接)(?:要|用)?(?:聊天|回答|解释|讲解)|不要执行|别执行|不要动手|别用|不用了/u.test(value)) return 'discussion';
-  if (/(?:使用|调用|用|让|交给|通过)\s*(?:原生的?\s*)?DSH\b/iu.test(value) ||
-      /^(?:请)?DSH\s*[,:]?\s*(?:能不能|可以|可不可以|能)?(?:请|帮我|替我|给我|查一下|查看|读取|打开|执行|运行|检查|列出)/iu.test(value) ||
-      /(?:使用|调用|用|运行|执行).{0,16}\b(?:ask_user_question|plugin_manager|mcp__[\w-]+)\b/iu.test(value)) return 'request';
-  return 'discussion';
-}
 
 export class DshAgent {
   private worker?: Worker;
@@ -80,19 +54,22 @@ export class DshAgent {
   async close() {
     const worker = this.worker;
     this.worker = undefined;
-    await worker?.harness.close();
+    try { await worker?.harness.close(); } finally { worker?.bridge.close(); }
   }
 
-  private startWorker() {
+  private async startWorker() {
     if (this.worker) return this.worker;
     const home = resolve(process.env.DSH_HOME || join(homedir(), '.dsh'));
     const workspace = resolve(process.env.AUTO_AGENT_DSH_WORKSPACE || appRoot);
     const primary = join(home, 'dsh-runtimes', 'dsh-primary-runtime');
+    const bridge=new WorkerBridge();
+    await bridge.open();
     const harness = new DeepSeekHarness({
       profile: 'sdk', patches: [patch], dshHome: process.env.AUTO_AGENT_DSH_AGENT_HOME || home,
       cwd: workspace, processCwd: workspace, provider: this.provider, model: this.model,
       initializeTimeoutMs: 25_000, approvalRequests: true,
       env: { ...process.env,
+        FISH_PIPE:bridge.path, FISH_PIPE_TOKEN:bridge.token,
         DSH_PERMISSION_MODE: 'workspace-write',
         DSH_MAX_TOKENS_AS_SUCCESS: 'false',
         AUTO_AGENT_DSH_CREDENTIAL_FILE: join(home, '.credentials.yaml'),
@@ -105,31 +82,51 @@ export class DshAgent {
       if (method !== 'approval/request') throw Error('DSH 发出了未知的客户端请求。');
       return this.approval(params);
     });
-    this.worker = { harness, sessions: new Set() };
+    this.worker = { bridge,harness, sessions: new Set() };
     return this.worker;
   }
 
   private async runTurn(input: string, signal: AbortSignal, scope?: DshScope): Promise<DshResult> {
     signal.throwIfAborted();
-    const worker = this.startWorker();
+    const worker = await this.startWorker();
     const id = scope?.sessionId ?? randomUUID();
     const active: Run = { scope, signal, calls: new Map(), sessionIds: new Set([id]) };
     this.active = active;
     let closing: Promise<void> | undefined;
     const stop = () => { closing = this.close().catch(error => console.warn('[原生 DSH 取消]', String(error))); };
     signal.addEventListener('abort', stop, { once: true });
+    let unbind: (()=>void)|undefined;
+    let lost=false;
     try {
+      signal.throwIfAborted();
+      const fixed={id:randomUUID(),version:1,goal:input,write:true,network:true,blocked:false};
+      const control=scope?.control??{current:()=>fixed,subscribe:()=>()=>{},observe:()=>{}};
+      await Promise.all([worker.harness.start(),worker.bridge.wait(signal)]);
+      const staleCalls=new Set<string>();
+      unbind=worker.bridge.bind(id,{...control,observe:event=>{
+        if(event.type==='withheld'&&event.callId){staleCalls.add(event.callId);return}
+        if(event.type==='dispatch'&&event.name)scope?.tool(event.name);
+        control.observe(event);
+      }},()=>{lost=true;stop()});
       let session = worker.harness.session(id);
       if (this.persisted.has(id) && !worker.sessions.has(id)) session = await worker.harness.resumeSession(id);
       signal.throwIfAborted();
+      const initial=control.current();
+      if(initial.version>1){
+        input='执行最新任务。'+JSON.stringify({goal:initial.goal,network:initial.network,write:initial.write});
+
+      }
       const result = await session.run(input, { onNotification: notification => this.observe(id, worker, active, notification) });
       signal.throwIfAborted();
+      if(lost) throw Error("DSH 控制连接中断，执行结果需要核对");
       const raw = result.finalResponse.trim();
       const text = raw.length > 14_000 ? raw.slice(0, 11_900) + '\n…（中间内容已截断）…\n' + raw.slice(-2000) : raw;
       const names = new Map(result.events.filter(event => event.type === 'tool/call').map(event => [event.data.callId, event.data.name]));
       const results = new Map(result.events.filter(event => event.type === 'tool/result')
         .map(event => [event.data.message.toolCallId, event.data.message.isError ? 'error' as const : 'ok' as const]));
-      const tools = [...names].map(([id, name]) => ({ name, status: results.get(id) ?? 'unknown' as const }));
+      // The SDK records an intentionally withheld old proposal as a failed tool.
+      // It wasn't dispatched. Keep genuine failures in the result.
+      const tools = [...names].filter(([id])=>!staleCalls.has(id)).map(([id, name]) => ({ name, status: results.get(id) ?? 'unknown' as const }));
       const sources = result.events.flatMap(event => {
         if (event.type !== 'tool/result' || event.data.message.isError) return [];
         const name = names.get(event.data.message.toolCallId);
@@ -147,6 +144,7 @@ export class DshAgent {
       if (!signal.aborted) await this.close().catch(failure => console.warn('[原生 DSH 关闭]', String(failure)));
       throw error;
     } finally {
+      unbind?.();
       signal.removeEventListener('abort', stop);
       if (this.active === active) this.active = undefined;
       await closing;
@@ -165,7 +163,7 @@ export class DshAgent {
     if (typeof event.data.callId === 'string' && typeof event.data.arguments === 'string') {
       active.calls.set(event.data.callId, event.data.arguments);
     }
-    active.scope?.tool(event.data.name);
+    if(!active.scope?.control)active.scope?.tool(event.data.name);
   }
 
   private async approval(params: Record<string, unknown>): Promise<ApprovalRequestResult> {

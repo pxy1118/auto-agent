@@ -9,6 +9,12 @@ import type { HeardTurn } from '../server/dialogue-policy.js';
 
 const heard = (user: string): HeardTurn => ({ user, turnId: 1, assistant: ['好呀。'] });
 
+function action(ctx:CharacterContext,user:string,op:string,args:Record<string,unknown>){
+  const turn=heard(user);
+  ctx.confirm(turn);
+  return ctx.memory(turn,'memory_'+op,args);
+}
+
 test('独立的记忆库冷启动，保留称呼与作品，不读写旧档案', () => {
   const dir = mkdtempSync(join(tmpdir(), 'fish-profile-'));
   const old = join(dir, 'character.sqlite');
@@ -18,8 +24,8 @@ test('独立的记忆库冷启动，保留称呼与作品，不读写旧档案',
   try {
     const first = openCharacter(dir);
     try {
-      assert.match(first.confirm(heard('以后叫我小涟。'))!, /小涟/);
-      first.confirm(heard('记住，我的短片叫《纸鲸》'));
+      action(first,'以后叫我小涟。','save',{kind:'address',content:'小涟'});
+      action(first,'记住，我的短片叫《纸鲸》','save',{kind:'project',content:'我的短片叫《纸鲸》'});
     } finally { first.close(); }
     const second = openCharacter(dir);
     try {
@@ -44,12 +50,12 @@ test('更正和遗忘同步清理历史、凭据与检索索引，拒绝旧版�
   const entry = context.store.all()[0];
   context.confirm(old);
   assert.equal(context.snapshot([old], '').history.length, 1);
-  assert.match(context.confirm(heard('把我的饮品偏好改成白茶'))!, /改好/);
+  action(context,'把我的饮品偏好改成白茶','correct',{target:'饮品偏好',content:'白茶'});
   assert.deepEqual(context.snapshot([old], '饮品偏好').history, []);
   assert.equal(context.store.all()[0].content, '白茶');
   assert.throws(() => context.store.revise(entry));
   assert.doesNotMatch(JSON.stringify(context.store.all()), /红茶/);
-  assert.match(context.confirm(heard('忘掉白茶'))!, /忘掉/);
+  action(context,'忘掉白茶','forget',{target:'白茶'});
   assert.deepEqual(context.snapshot([old], '白茶').character.memories, []);
   assert.equal(context.confirm(heard('如果我说记住喜欢红茶')), undefined);
 });

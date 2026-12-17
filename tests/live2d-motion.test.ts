@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { build } from 'esbuild';
-import { directionFrom, mentionsDirection } from '../modules/live2d/director.js';
+import { directionFrom } from '../modules/live2d/director.js';
 import { Attention } from '../modules/live2d/attention.js';
 import { readMotion } from '../shared/acting.js';
 import { motionPhase } from '../modules/live2d/performance.js';
@@ -339,7 +339,6 @@ test('自由动作只接受已知连续轴，允许分步回正，拒绝口型�
   assert.deepEqual(directionFrom(input).motion,input.motion);
   for(const bad of [[],[{ms:130,turn:1}],[{ms:400,turn:Infinity}],[{ms:800,Movement2:1}],
     [{ms:800,ParamMouthOpenY:.9}],Array(5).fill({ms:2000,pitch:.5})]) assert.throws(()=>readMotion(bad));
-  for(const phrase of ['看向左上方，再歪头微笑','掩嘴偷笑','挥挥小手','用手指画一颗爱心','跟着我的鼠标']) assert.ok(mentionsDirection(phrase),phrase);
   const free=new FreeMotion();
   free.play(readMotion(input.motion),0,'a',1);
   assert.equal(free.sample(500).ParamEyeBallX,-.79);

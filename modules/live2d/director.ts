@@ -10,31 +10,6 @@ const expressions = ['黑脸', '流泪', '圈圈眼', '爱心眼', '＞＜', '�
   'normal', 'squint', 'wink_left', 'wink_right', 'double_blink'];
 const actionIds = actions.actions.map(action => action.id);
 const poseIds = poses.acts.map(pose => pose.id);
-const directorLabels = [...expressions, ...actions.actions.map(action => action.label), ...poses.acts.map(pose => pose.label.replace(/（.*）$/u, ''))];
-
-export function mentionsAppearance(text: string) {
-  return /换装|装扮|穿搭|穿戴|打扮|衣[服裳柜]|服装|裙|鞋|眼镜|单片镜|镜框|尾巴|鱼尾|钢盆|全身|半身|近景|远景|拉近|拉远|镜头|视角|外观|造型|换一?身|换回去|摘下来|戴上|脱掉|穿上|穿回/u.test(text);
-}
-
-export function wardrobeQuestion(text: string) {
-  const value = text.normalize('NFKC').replace(/[\s。?!,]/gu, '');
-  return /^(?:大肥鱼)?(?:你)?(?:能不能|可不可以|可以|能|会|给我|帮我)?换(?:一?身|一?套|个|一下)?(?:装扮|打扮|衣服|服装|造型|装)(?:吗|嘛|么|吧|呀|呢|不|了)?$/u.test(value) ||
-    /^(?:大肥鱼)?(?:你)?(?:现在|目前|今天)?(?:都|还)?(?:能|可以|会|有|穿着?|戴着?)(?:换|穿|戴|选)?(?:什么|哪些|哪种|哪一?条|几种).{0,6}(?:裙子?|眼镜|衣服|装扮|造型|配件|服装|颜色)(?:呀|呢|啊)?$/u.test(value);
-}
-
-// A color is not a skirt length. Do not substitute a random outfit for a recolor.
-export function onlyRecolor(text: string) {
-  return /(?:换色|颜色|改色|染色|[红橙黄绿青蓝紫粉灰黑白金银]色的?(?:衣服|裙子?|服装)|(?:裙子?|衣服|服装).{0,8}[红橙黄绿青蓝紫粉灰黑白金银]色)/u.test(text) &&
-    /裙|装扮|换装|衣服|服装|穿搭/u.test(text) &&
-    !/长裙|短裙|眼镜|鞋|尾巴|钢盆|全身|半身|预设|镜头/u.test(text);
-}
-
-export function mentionsDirection(text: string) {
-  return mentionsAppearance(text) || directorLabels.some(label => text.includes(label)) ||
-    /(?:眼睛|视线|眼神|看向|抬眼|抬起头|扭头|歪.{0,2}头|耸肩|探身|转过头|侧过脸|低头|抬头|转头|挑眉|撇嘴|朝.{0,4}看|往.{0,4}看|看.{0,3}[左右上下](?:方|角|边))/u.test(text) ||
-    /跟.{0,5}(?:鼠标|指尖|手指|光标)|画(?:个|一颗)?(?:爱心|圈|八字)|打.{0,2}招呼|挥挥?小手|捂嘴|掩嘴|偷笑|窃笑|侧耳|竖起耳朵|听听看|抵.{0,3}脸|戳戳脸|做.{0,4}思考|举.{0,3}食指|晃晃?手指|摇摇?食指|摆摆?手指|害羞.{0,3}看|偷偷看|受惊|吓一跳|环顾|左右看看|左顾右盼|点[点个]?头|摇[摇个]?头|挥[挥个]?手|招[招个]?手|眨[眨个]?眼|笑一下|笑一笑|卖个萌|撒个?娇|(?:做|摆|换|收回|收起|取消).{0,6}(?:动作|表情|手势|姿势)/u.test(text);
-}
-
 export const wardrobe = '能在长裙和短裙间切换，戴黑框眼镜、单片眼镜或摘眼镜，切换身体服装预设、上身样式、鞋子、尾巴、钢盆和全身或半身镜头。没有换色、自定义服饰或添加新配件的接口。';
 export const appearance: ToolSchema = {
   name: 'live2d_appearance',

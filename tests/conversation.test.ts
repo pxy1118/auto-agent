@@ -5,7 +5,7 @@ import { MAX_TEXT_LENGTH, type PlaybackReceipt, type TimedEvent } from '../share
 import type { Observation } from '../server/asr-worker.js';
 import { calculate } from '../server/calculator.js';
 import { Conversation } from '../server/conversation.js';
-import { announcesTopic, conversationContext, shouldTakeOver, endpointMs, isEcho } from '../server/dialogue-policy.js';
+import { conversationContext, endpointMs, isEcho } from '../server/dialogue-policy.js';
 import type { DialogueModel, SpeechRequest } from '../server/dsh.js';
 import { PlaybackEcho } from '../server/echo.js';
 
@@ -16,27 +16,6 @@ function observation(segment: number, text: string, properties: Partial<Observat
     ...properties,
   };
 }
-
-test('中文轮次规则区分续说、附和、回答和明确插话', () => {
-  assert.ok(endpointMs(observation(1, '如果'), false) > 1100);
-  assert.ok(endpointMs(observation(1, '请给我讲一'), false) > 1100);
-  assert.ok(endpointMs(observation(1, '什么是绿茶？'), false) < 550);
-  assert.ok(endpointMs(observation(1, '我不想洗两个锅。', { silenceMs: 720 }), false) > 720);
-  assert.ok(endpointMs(observation(1, '我回家路上突然下了一阵雨。', {
-    elapsedMs: 3400, voicedMs: 1700, silenceMs: 1060,
-  }), false) > 1060);
-  assert.ok(announcesTopic('等等，我换个问题。'));
-  assert.ok(endpointMs(observation(1, '等等，我换个问题。'), false) >= 2000);
-  assert.equal(shouldTakeOver(observation(1, '嗯嗯！'), false), false);
-  assert.equal(shouldTakeOver(observation(1, '是的'), true), true);
-  assert.equal(shouldTakeOver(observation(1, '嗯……不对'), false), true);
-  assert.equal(isEcho(observation(1, '小猫看到窗外的树。'), '小猫看到窗外的树，便跃上窗台。'), true);
-  assert.equal(isEcho(observation(1, '小胖跟着主人。'), '小猫跟着主人搬家后有点害怕。'), true);
-  assert.equal(isEcho(observation(1, '像我第一次看。'), '小猫第一次看见镜子里的自己。'), true);
-  assert.equal(isEcho(observation(1, '是一'), '算下来是 130 元。'), true);
-  assert.equal(isEcho(observation(1, '可以'), '今天去可以吗？', true), false);
-  assert.equal(shouldTakeOver(observation(1, '像我第一'), false, '小猫第一次看见镜子里的自己。'), false);
-});
 
 test('四则运算正确处理折扣、负数和无效输入', () => {
   assert.equal(calculate('(120+80)*.8-30'), 130);
@@ -210,7 +189,7 @@ test('中英混说的项目近况按原话接入通用对话', async () => {
   h.call.end();
 });
 
-test('附和后的不确定短词不打断，单字停令仍可接管', async () => {
+test('独立人声的最终转写都交给模型判断', async () => {
   const h = harness({
     async *reply() { yield { type: 'text', text: '小猫跟着主人回了家。' }; },
   });
@@ -219,12 +198,11 @@ test('附和后的不确定短词不打断，单字停令仍可接管', async ()
   h.ack(1, 1, 'started', 40);
   h.call.observe(observation(2, '嗯', { silenceMs: 0 }));
   h.call.observe(observation(2, '命运', { type: 'final', echoRatio: 0.18 }));
-  assert.ok(h.events.some(event => event.type === 'user.ignored' && event.reason === 'uncertain'));
+  assert.ok(h.events.some(event=>event.type==='turn.confirmed'&&event.text==='命运'));
   h.call.observe(observation(3, '嗯', { silenceMs: 0 }));
   h.call.observe(observation(3, '亲爱的大家想听', { voicedMs: 960, echoRatio: 0.37 }));
   h.call.observe(observation(3, '你在哪里', { type: 'final', voicedMs: 900, echoRatio: 0.4 }));
-  assert.ok(h.events.some(event => event.type === 'user.ignored' && event.reason === 'backchannel'));
-  assert.ok(!h.events.some(event => event.type === 'turn.stop'));
+  assert.ok(h.events.some(event=>event.type==='turn.confirmed'&&event.text==='你在哪里'));
   h.call.observe(observation(4, '嗯', { silenceMs: 0 }));
   h.call.observe(observation(4, '停', { type: 'final', stableMs: 0, voicedMs: 90 }));
   assert.ok(h.events.some(event => event.type === 'turn.stop' && event.reason === 'interruption'));
@@ -300,9 +278,8 @@ test('迟到的旧结果被丢弃，改题的上下文只包含已经播完的�
   h.final(1, '两件商品打八折，一共是多少钱？');
   await h.until(() => h.packets.length === 1 && !!ready);
   h.ack(1, 1, 'started', 40);
-  h.final(2, '嗯嗯。');
-  assert.ok(!oldSignal?.aborted);
-  h.call.observe(observation(3, '等等。', { voicedMs: 140, silenceMs: 0 }));
+
+  h.call.observe(observation(3, '等等。', { voicedMs: 230, silenceMs: 0 }));
   // A tentative stop is reversible. Only the confirmed switch invalidates the old generator.
   assert.ok(!oldSignal?.aborted);
   assert.ok(h.events.some(event=>event.type==='speech.hold'));
@@ -322,14 +299,14 @@ test('迟到的旧结果被丢弃，改题的上下文只包含已经播完的�
   h.call.end();
 });
 
-test('临时停令改写为附和，保留原生成并从暂停处恢复', async () => {
+test('临时转写确认为回声，保留原生成并从暂停处恢复', async () => {
   const h = harness({ async *reply() { yield { type: 'text', text: '小猫在门口等着。' }; } });
   try {
     h.final(1, '讲个故事');
     await h.until(() => h.packets.length === 1);
     h.ack(1, 1, 'started', 100);
-    h.call.observe(observation(2, '等等', { silenceMs: 0, stableMs: 0, voicedMs: 180 }));
-    h.call.observe(observation(2, '嗯嗯', { type: 'final' }));
+    h.call.observe(observation(2, '等等', { silenceMs: 0, stableMs: 0, voicedMs: 220 }));
+    h.call.observe(observation(2, '嗯嗯', { type: 'final',echoRatio:0.9 }));
     const types: string[] = h.events.map(e => e.type);
     assert.ok(types.includes('speech.hold') && types.includes('speech.resume'));
     assert.ok(!types.includes('turn.stop'));
@@ -359,10 +336,10 @@ test('仍在播报时回声标记也能解除，未起播的下一句不会吞�
   }
 });
 
-test('长语音分段不能结束话轮，未完成与撤回的命令不进入模型', async () => {
+test('长语音分段不能结束话轮，撤回的语义交给模型', async () => {
   const inputs: string[] = [];
   const finish: unknown[] = [];
-  const call = new Conversation(1, 'auto', { async *reply(r) { inputs.push(r.user); yield {type:'text',text:'收到。'}; } },
+  const call = new Conversation(1, 'auto', { async *reply(r) { inputs.push(r.user); yield {type:'listen'}; } },
     {async *speech(){yield Buffer.alloc(4800);}}, conversationContext, {publish() {}}, m=>finish.push(m), ()=>{});
   try {
     const text = '用 DSH 把报告写到工作区，但是';
@@ -373,7 +350,7 @@ test('长语音分段不能结束话轮，未完成与撤回的命令不进入�
       call.observe(observation(i+1,user,{type:'final'}));
       await delay(8);
     }
-    assert.deepEqual(inputs, []);
+    assert.deepEqual(inputs, [text,text+'先别执行，我还没说完']);
   } finally {call.end();}
 });
 

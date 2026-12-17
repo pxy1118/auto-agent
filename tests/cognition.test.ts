@@ -153,7 +153,9 @@ test('V13 temporary, private, interrupted and tool turns do not enter model asse
       return { keep: false };
     },
   });
-  await f.write('这句不要记住');
+  const skip=f.say('这句不要记住');
+  f.ctx.memory(skip,'memory_skip',{});
+  await f.ctx.heard(skip);
   await f.write('我的密码是 12345678');
   const tool = f.say('运行一段程序');
   f.ctx.excludeResult(tool);
@@ -245,7 +247,7 @@ test('V13 editing a durable memory removes a semantic reference even after origi
     model: async (system, data) =>
       system === reflectPrompt ? note((data as { user: string }).user, { hours: 300 }) : { use: ['p1'] },
   });
-  f.say('记住，我平时喜欢乌龙茶');
+  f.ctx.memory(f.say('记住，我平时喜欢乌龙茶'),'memory_save',{kind:'preference',content:'我平时喜欢乌龙茶'});
   const saved = f.store.all()[0];
   assert.ok(saved);
   f.ctx.beginSession();

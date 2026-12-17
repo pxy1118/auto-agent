@@ -78,6 +78,7 @@ type Call = {
 };
 type TranscriptTurn = {
   task?: HTMLElement;
+  result?: HTMLDetailsElement;
   row: HTMLElement;
   reply?: HTMLElement;
   sources?: HTMLUListElement;
@@ -287,7 +288,8 @@ function showSources(turn: TranscriptTurn, sources: WebSource[]) {
 }
 
 function showTaskResult(turn: TranscriptTurn, text: string) {
-  const result = document.createElement('details');
+  if(turn.result){turn.result.querySelector('pre')!.textContent=text;return turn.result;}
+  const result = turn.result = document.createElement('details');
   result.className = 'dsh-result';
   const title = document.createElement('summary');
   title.textContent = 'DSH 任务结果';
@@ -491,6 +493,9 @@ function eventReceived(current: Call, event: TimedEvent) {
         else showPhase('正在想','thinking');
       }
       break;
+    case 'speech.retract':
+      if(current.key?.generation===event.generation)current.player?.select(event);
+      break;
     case 'speech.cancel':
       current.player?.stop(event);
       break;
@@ -518,6 +523,13 @@ function eventReceived(current: Call, event: TimedEvent) {
     case 'user.ignored':
       partial.hidden = true;
       break;
+    case 'memory.updated': {
+      const receipt=document.createElement('div');
+      receipt.className='task-state';
+      receipt.textContent={saved:'长期记忆已保存',changed:'长期记忆已更新',forgotten:'记忆已删除'}[event.memory];
+      turns.get(event.turnId)?.row.append(receipt);
+      break;
+    }
     case 'turn.confirmed': {
       current.key = { turnId: event.turnId, generation: event.generation };
       current.player?.select(current.key);

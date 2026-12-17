@@ -13,16 +13,6 @@ export type Clip = SentenceKey & {
   chunks: Buffer[];
 };
 
-export const asksPosition = (user: string) => /^(?:你)?(?:刚才|刚刚)?说到哪(?:里|儿)?了$/u.test(clean(user));
-export const isRecap = (user: string) =>
-  /^(?:你)?(?:刚才|刚刚)?说到哪(?:里|儿)?了$|^(?:你)?(?:刚才|刚刚|上)?(?:那|这)?(?:一)?句(?:话)?再说一遍$|^(?:请)?(?:再说一遍|重复上一句)$/u.test(
-    clean(user),
-  );
-
-export const isContinuation = (user: string) =>
-  /^(?:你)?(?:接着说|继续说|接着讲|继续讲|继续)(?:吧|下去)?$/u.test(clean(user));
-export const asksPlayback = (user: string) => isRecap(user) || isContinuation(user);
-
 export class PlaybackLedger {
   readonly lines: Clip[] = [];
   private cut?: Clip;
@@ -76,24 +66,8 @@ export class PlaybackLedger {
   get heard() {
     return this.prefix || this.history.assistant.at(-1);
   }
-  answer(user: string) {
-    if (asksPosition(user)) {
-      return this.heard ? '我刚才说到“' + this.heard + '”。' : '刚才那句被打断了，我没法确定你听到了哪里。';
-    }
-    if (isRecap(user)) {
-      return this.heard || this.cut?.text;
-    }
-    if (isContinuation(user)) {
-      return (
-        this.lines
-          .filter(line => !line.finished)
-          .map(line =>
-            line === this.cut && this.prefix
-              ? line.text.slice(this.prefix.length).replace(/^[，、。,. ]+/u, '')
-              : line.text,
-          )
-          .join('') || undefined
-      );
-    }
+  snapshot() {
+    return {heard:this.history.assistant, interrupted:this.history.interrupted,
+      pending:this.lines.filter(l=>!l.finished).map(l=>({text:l.text,started:l.started,stopped:l.stopped,playedMs:Math.round(l.played/24)}))};
   }
 }

@@ -576,3 +576,21 @@ if (suite === 'soak') {
     });
   });
 }
+if (suite === 'harness') {
+  const clips = ['greet','quick','dialogue-walk','dialogue-dinner','dialogue-headphones','comparison',
+    'acting-happy','acting-sad','dialogue-rain','dialogue-code','project-smalltalk','acting-nod',
+    'math-01','acting-tradeoffs','pause','dialogue-tea-switch'];
+  for (let pass = 0; pass < 2; pass++) for (const id of clips) {
+    const name = id + '-' + pass;
+    if(args.includes('--only')&&!argument('--only','').split(',').includes(name))continue;
+    if (measurements.some(r => r.name === name && r.passed)) continue;
+    await exercise(name, 'auto', async call => {
+      await call.say(id);
+      const input = await turn(call);
+      await done(call);
+      const play = call.events.find(e => e.type === 'playback' && e.phase === 'started');
+      return { input:input.text, heard:spoken(call), firstMs:play ? play.at - input.endOfSpeechAt : null };
+    });
+    await delay(320);
+  }
+}

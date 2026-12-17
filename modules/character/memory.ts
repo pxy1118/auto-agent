@@ -2,8 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { canonical, sensitive } from './memory-policy.js';
-import { asksProgress, indexTerms, projectName, queryTerms } from './recall.js';
-import { speakingStyle } from './conversation-style.js';
+import { indexTerms, queryTerms } from './recall.js';
+
 import { ExperienceMemory, type Episode } from './experience.js';
 import { SemanticStore, type Assessment } from './semantic-store.js';
 
@@ -69,7 +69,6 @@ export class MemoryRepository {
     this.semantic = new SemanticStore(this.db);
     if (Number(this.db.prepare('PRAGMA user_version').get()?.user_version) < 2) {
       this.transaction(() => {
-        for (const row of this.all()) this.indexStyle(row.id, row);
         this.db.exec('PRAGMA user_version=2');
       });
     }
@@ -79,7 +78,8 @@ export class MemoryRepository {
     this.db.exec(
       'CREATE TABLE IF NOT EXISTS automatic_sources(event INTEGER NOT NULL REFERENCES experiences(id) ON DELETE CASCADE, entry INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE, PRIMARY KEY(event,entry)) WITHOUT ROWID',
     );
-    if (Number(this.db.prepare('PRAGMA user_version').get()?.user_version) < 3) this.db.exec('PRAGMA user_version=3');
+    if (Number(this.db.prepare('PRAGMA user_version').get()?.user_version) < 3)
+      this.db.exec('PRAGMA user_version=3');
   }
 
   maintain(now: number) {
@@ -88,7 +88,9 @@ export class MemoryRepository {
   }
 
   private expireMilestones(now: number) {
-    this.db.prepare('DELETE FROM entries WHERE id IN (SELECT entry FROM milestone_expiry WHERE expires<=?)').run(now);
+    this.db
+      .prepare('DELETE FROM entries WHERE id IN (SELECT entry FROM milestone_expiry WHERE expires<=?)')
+      .run(now);
   }
 
   assess(id: number, revision: number, now: number, decision: Assessment | null) {
@@ -150,25 +152,10 @@ export class MemoryRepository {
   preferences() {
     return this.db
       .prepare(
-        `SELECT content FROM entries JOIN terms ON entry=id
-      WHERE term='@style'
+        `SELECT content FROM entries WHERE origin='explicit' AND kind IN ('agreement','preference')
       ORDER BY updated DESC,id DESC`,
       )
       .iterate() as Iterable<{ content: string }>;
-  }
-
-  private timeline(name: string) {
-    const tokens = queryTerms(name, '');
-    if (!tokens.length) return [];
-    return this.db
-      .prepare(
-        `
-      SELECT * FROM entries WHERE kind='episode' AND id IN
-        (SELECT entry FROM terms WHERE term IN (SELECT value FROM json_each(?)))
-        AND instr(lower(content),lower(?)) > 0
-      ORDER BY updated DESC,id DESC LIMIT 4`,
-      )
-      .all(JSON.stringify(tokens), name) as Entry[];
   }
 
   recall(user: string, previous = '', now?: number) {
@@ -183,16 +170,6 @@ export class MemoryRepository {
       GROUP BY e.id ORDER BY score DESC, e.origin='explicit' DESC, e.updated DESC, e.id DESC LIMIT 12`,
       )
       .all(JSON.stringify(tokens)) as Entry[];
-    if (asksProgress(user)) {
-      const projects = rows.filter((row) => row.kind === 'project' && projectName(row.content));
-      const named = projects.filter((row) => user.includes(projectName(row.content)!));
-      const matches = named.length ? named : projects;
-      if (matches.length === 1) {
-        const project = matches[0];
-        const events = this.timeline(projectName(project.content)!);
-        if (events.length) rows.splice(0, rows.length, project, ...events);
-      }
-    }
     const selected: Entry[] = [];
     let budget = 950;
     for (const row of rows) {
@@ -206,7 +183,9 @@ export class MemoryRepository {
     return selected
       .filter((r) => r.kind !== 'episode')
       .concat(
-        selected.filter((r) => r.kind === 'episode').sort((a, b) => a.updated.localeCompare(b.updated) || a.id - b.id),
+        selected
+          .filter((r) => r.kind === 'episode')
+          .sort((a, b) => a.updated.localeCompare(b.updated) || a.id - b.id),
       );
   }
 
@@ -222,19 +201,9 @@ export class MemoryRepository {
     }
   }
 
-  private indexStyle(id: number, row: Draft) {
-    if (
-      row.origin === 'explicit' &&
-      ['agreement', 'preference', 'fact'].includes(row.kind) &&
-      speakingStyle(row.content)
-    ) {
-      this.db.prepare("INSERT OR IGNORE INTO terms(term,entry,weight) VALUES('@style',?,1)").run(id);
-    }
-  }
-
   private index(id: number, row: Draft) {
     if (row.kind === 'address') return;
-    this.indexStyle(id, row);
+
     const insert = this.db.prepare('INSERT INTO terms(term,entry,weight) VALUES(?,?,?)');
     for (const [term, weight] of indexTerms(row)) insert.run(term, id, weight);
   }
@@ -244,16 +213,16 @@ export class MemoryRepository {
     return this.transaction(() => {
       if (this.revision !== revision) throw Error('记忆已更新。');
       const key = canonical(row.content);
-      const previous = this.db.prepare('SELECT * FROM entries WHERE fingerprint=? AND kind=?').get(key, row.kind) as
-        | Entry
-        | undefined;
+      const previous = this.db
+        .prepare('SELECT * FROM entries WHERE fingerprint=? AND kind=?')
+        .get(key, row.kind) as Entry | undefined;
       if (previous) {
         if (row.origin === 'explicit' && previous.origin === 'observed') {
           this.db
             .prepare("UPDATE entries SET origin='explicit',updated=?,version=version+1 WHERE id=?")
             .run(reportedAt, previous.id);
           this.db.prepare('DELETE FROM milestone_expiry WHERE entry=?').run(previous.id);
-          this.indexStyle(previous.id, row);
+
           return true;
         }
         return false;

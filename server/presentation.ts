@@ -100,7 +100,7 @@ export class Presentation {
   async canWrite() {
     await this.waitWhile(() => {
       if (this.paused) return true;
-      const queued = this.lines.filter(line => !line.finished);
+      const queued = this.lines.filter(line => !line.finished&&!line.stopped);
       if (queued.length >= 2) return true;
       const next = queued[0];
       if (!next) return false;
@@ -145,7 +145,14 @@ export class Presentation {
     this.publish({ ...key, type: 'audio.end', totalSamples: line.sent, pauseMs: pacing.pauseMs });
   }
 
+  async retract() {
+    if(!this.awaitsStop)return;
+    this.publish({...this.key,type:'speech.retract'});
+    // The client reports the actual position at which its audio clock stopped.
+    await this.waitWhile(()=>this.awaitsStop);
+  }
+
   drain() {
-    return this.waitWhile(() => this.lines.some(line => !line.finished));
+    return this.waitWhile(() => this.lines.some(line => !line.finished&&!line.stopped));
   }
 }

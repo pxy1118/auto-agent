@@ -28,13 +28,13 @@ export function motionPhase(reach:ActingSample['reach'], offsetMs:number) {
 export class ActingTurn {
   private readonly sessionId = randomUUID().replaceAll('-', '');
   private readonly lines = new Map<number, ActingLine>();
-  private readonly context: string;
-  private readonly emotionContext: string;
+  private context: string;
+  private emotionContext: string;
   private inFlight = false;
   private playing = 0;
   private budget = 2;
   private previous = '';
-  private readonly prior?: string;
+  private prior?: string;
 
   constructor(private readonly worker: ActingWorker, private readonly turn: TurnKey, user: string, history: readonly HeardTurn[],
     private readonly signal: AbortSignal, private readonly publish: (event: ConversationEvent) => void,
@@ -43,6 +43,12 @@ export class ActingTurn {
     this.emotionContext = user.slice(-360);
     const prior = history.at(-1);
     if (prior && !prior.interrupted) this.prior = [prior.user.slice(-100),prior.assistant.join('').slice(-120)].join('\n');
+  }
+
+  forgetContext() {
+    this.stopPlanning();
+    this.prior=undefined;
+    this.context=this.emotionContext='';
   }
 
   stopPlanning() {

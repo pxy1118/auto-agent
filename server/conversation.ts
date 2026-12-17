@@ -1,10 +1,10 @@
+import type { ActingWorker } from '../modules/live2d/worker.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { TurnController } from './turn-controller.js';
 import { ReplyPlanner } from './reply-planner.js';
-import { asksPlayback, asksPosition, isRecap } from './playback-ledger.js';
-import { SpeechComposer, sentences } from './speech-composer.js';
-import { TaskAnnouncer } from './task-announcer.js';
-import { TaskSlot, taskControl, type TaskReview } from './tasks.js';
+import { sentences } from './speech-composer.js';
+import { Interaction } from './interaction.js';
+import { TaskSlot } from './tasks.js';
 import {
   MAX_TEXT_LENGTH,
   type ConversationEvent,
@@ -20,25 +20,16 @@ import type { ActingSample } from '../shared/acting.js';
 import { readLookState, type AvatarLook } from '../shared/appearance.js';
 import type { DshAnswer, DshPrompt } from '../shared/dsh.js';
 import { ActingTurn } from '../modules/live2d/performance.js';
-import { mentionsDirection } from '../modules/live2d/director.js';
-import { parseMemory, retractsMemory, sensitive } from '../modules/character/memory-policy.js';
-import type { ActingWorker } from '../modules/live2d/worker.js';
-import {
-  continuesPrevious,
-  isQuestion,
-  withdrawn,
-  type ContextProvider,
-  type DialogueContext,
-  type HeardTurn,
-} from './dialogue-policy.js';
+import { sensitive } from '../modules/character/memory-policy.js';
+import type { ContextProvider, HeardTurn, DialogueContext } from './dialogue-policy.js';
 import type { DialogueModel } from './dsh.js';
 import { Presentation, type SendPcm } from './presentation.js';
 
 type Response = TurnKey & {
-  review?: TaskReview;
+  silent?: boolean;
+  announcement?: string;
   executing?: boolean;
   reviewId?: string;
-  local: boolean;
   key: TurnKey;
   abort: AbortController;
   audio: AbortController;
@@ -49,22 +40,31 @@ type Response = TurnKey & {
   history: HeardTurn;
 };
 
-type DshPending = { prompt: DshPrompt; response: Response; taskId?: string; finish: (answer: DshAnswer) => void };
+type DshPending = {
+  prompt: DshPrompt;
+  response: Response;
+  taskId?: string;
+  version?: number;
+  finish: (answer: DshAnswer) => void;
+};
 
 export class Conversation {
   private readonly origin = performance.now();
   private readonly history: HeardTurn[] = [];
-  private readonly announcements = new TaskAnnouncer(
+  private readonly announcements = new Interaction(
     () =>
       this.voice &&
       !this.closed &&
-      !this.working &&
+      !this.current &&
       !this.turns.active &&
       !this.dshPending.size &&
       this.context.revision === this.profileRevision,
-    (id, text) => this.begin('', 'voice', this.now(), this.now(), text, id),
+    (event) => this.begin('', 'voice', this.now(), this.now(), undefined, event.id),
   );
-  private readonly tasks = new TaskSlot(event => {
+  private readonly tasks = new TaskSlot((event) => {
+    for (const pending of this.dshPending.values())
+      if (pending.taskId === event.id && (event.state === 'cancelled' || event.version !== pending.version))
+        pending.finish({ cancelled: true });
     this.publish(event);
     if (this.voice && !this.closed) this.announcements.offer(event);
   });
@@ -84,7 +84,7 @@ export class Conversation {
   private turn = 0;
   private generation = 0;
   private closed = false;
-  private lastQuestion = false;
+
   private recognitionAfter = -Infinity;
 
   constructor(
@@ -98,7 +98,7 @@ export class Conversation {
     private readonly pcm: SendPcm,
     private acting?: ActingWorker,
   ) {
-    this.planner = new ReplyPlanner(model, e => this.publish(e));
+    this.planner = new ReplyPlanner(model, (e) => this.publish(e));
   }
 
   setPreview(enabled: boolean) {
@@ -108,9 +108,17 @@ export class Conversation {
   avatarState(input: unknown, turnId?: unknown, generation?: unknown) {
     const pending = this.pendingLook;
     const initial = turnId === undefined && generation === undefined;
-    if (initial ? this.look !== undefined : !pending || pending.turnId !== turnId || pending.generation !== generation) return;
-    try { this.look = input === null ? null : readLookState(input); }
-    catch { return; }
+    if (
+      initial
+        ? this.look !== undefined
+        : !pending || pending.turnId !== turnId || pending.generation !== generation
+    )
+      return;
+    try {
+      this.look = input === null ? null : readLookState(input);
+    } catch {
+      return;
+    }
     if (!initial) pending!.finish(this.look);
   }
 
@@ -124,14 +132,14 @@ export class Conversation {
         clearTimeout(timer);
         abort.signal.removeEventListener('abort', cancel);
         this.pendingLook = undefined;
-        if (!state || !Object.entries(patch).every(([k,v]) => state[k as keyof AvatarLook] === v)) {
+        if (!state || !Object.entries(patch).every(([k, v]) => state[k as keyof AvatarLook] === v)) {
           reject(Error('没有收到匹配的 Live2D 外观回执。'));
         } else resolve(state);
       };
       const timer = setTimeout(cancel, 2500);
       this.pendingLook = { ...key, finish };
-      abort.signal.addEventListener('abort', cancel, { once:true });
-      this.publish({ ...key, type:'avatar.appearance', patch });
+      abort.signal.addEventListener('abort', cancel, { once: true });
+      this.publish({ ...key, type: 'avatar.appearance', patch });
     });
   }
   setActing(worker: ActingWorker | undefined) {
@@ -157,7 +165,7 @@ export class Conversation {
       this.history.length = 0;
       this.previous = undefined;
       this.interrupted = undefined;
-      this.lastQuestion = false;
+
       this.replay = undefined;
       this.unspoken = undefined;
       this.prefix = undefined;
@@ -173,6 +181,7 @@ export class Conversation {
   }
 
   private publish(event: ConversationEvent, at = this.now()) {
+    this.announcements.record(event);
     this.events.publish({ ...event, at: Math.round(at) });
   }
 
@@ -211,12 +220,14 @@ export class Conversation {
     if (this.closed || raw.length > MAX_TEXT_LENGTH || !text) return;
     if (this.voice) this.resetRecognition();
     const at = this.now();
+    this.tasks.hold(true);
     this.stopCurrent('interruption', at);
     this.begin(text, 'text', at, at);
   }
 
   cancelTask(id: string) {
-    if (this.tasks.cancel(id) && this.current?.executing) this.stopCurrent('interruption');
+    const owner = this.tasks.active.find((j) => j.id === id)?.key;
+    if (this.tasks.cancel(id) && this.current?.key === owner) this.stopCurrent('interruption');
   }
 
   answerDsh(id: string, answer: unknown) {
@@ -231,7 +242,7 @@ export class Conversation {
     }
     const provided = value.answers;
     if (!Array.isArray(provided) || provided.length !== pending.prompt.questions.length) return;
-    const answers = pending.prompt.questions.map(question => {
+    const answers = pending.prompt.questions.map((question) => {
       const row = provided.find(
         (item: unknown) => item && typeof item === 'object' && (item as { id?: unknown }).id === question.id,
       );
@@ -239,20 +250,21 @@ export class Conversation {
         !row ||
         !Array.isArray(row.selected) ||
         row.selected.length > (question.multiSelect ? question.options.length : 1) ||
-        !row.selected.every((label: unknown) => question.options.some(option => option.label === label))
+        !row.selected.every((label: unknown) => question.options.some((option) => option.label === label))
       )
         return;
-      const custom = question.allowCustom && typeof row.custom === 'string' ? row.custom.trim().slice(0, 2000) : '';
+      const custom =
+        question.allowCustom && typeof row.custom === 'string' ? row.custom.trim().slice(0, 2000) : '';
       if (!row.selected.length && !custom) return;
       return { id: question.id, selected: row.selected as string[], ...(custom ? { custom } : {}) };
     });
-    if (answers.every(answer => answer !== undefined)) pending.finish({ answers });
+    if (answers.every((answer) => answer !== undefined)) pending.finish({ answers });
   }
 
   private askDsh(response: Response, prompt: DshPrompt, signal: AbortSignal, taskId?: string): Promise<DshAnswer> {
     if (signal.aborted || (taskId ? !this.tasks.owns(taskId) : this.current !== response))
       return Promise.resolve({ cancelled: true });
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       const abort = () => finish({ cancelled: true });
       const finish = (answer: DshAnswer) => {
         this.dshPending.delete(prompt.id);
@@ -260,13 +272,20 @@ export class Conversation {
         this.publish({ ...response.key, type: 'dsh.prompt.closed', id: prompt.id });
         resolve(answer);
       };
-      this.dshPending.set(prompt.id, { prompt, response, finish, taskId });
+      this.dshPending.set(prompt.id, {
+        prompt,
+        response,
+        finish,
+        taskId,
+        version: taskId ? this.tasks.snapshot(taskId)[0]?.version : undefined,
+      });
       signal.addEventListener('abort', abort, { once: true });
       this.publish({ ...response.key, type: 'dsh.prompt', prompt, taskId });
     });
   }
 
   private resetRecognition() {
+    if (this.turns.active && !this.current) this.tasks.hold(false);
     this.turns.reset();
     this.planner.discard();
     this.interrupted = undefined;
@@ -291,10 +310,11 @@ export class Conversation {
       active: !!current,
       audible: !!current?.presentation?.audible,
       reference: this.echoReference(),
-      question: this.lastQuestion || isQuestion(current?.presentation?.questionInProgress ?? ''),
+      question: false,
     });
     if (!state) return;
     if (state.started) {
+      this.tasks.hold(true);
       this.interrupted = undefined;
       this.publish({ type: 'user.started', onsetAt: Math.round(o.onsetAt) });
       this.announcements.activity();
@@ -312,7 +332,8 @@ export class Conversation {
         current.presentation.hold(state.action === 'hold');
         this.publish({
           ...current.key,
-          type: state.action === 'hold' ? 'speech.hold' : state.action === 'duck' ? 'speech.duck' : 'speech.resume',
+          type:
+            state.action === 'hold' ? 'speech.hold' : state.action === 'duck' ? 'speech.duck' : 'speech.resume',
           onsetAt: Math.round(o.onsetAt),
         });
       }
@@ -323,6 +344,7 @@ export class Conversation {
         this.mode === 'auto' &&
         this.context.revision === this.profileRevision &&
         !this.tasks.busy &&
+        !this.tasks.receiptId &&
         !this.interrupted?.executing &&
         state.speculative
       ) {
@@ -336,44 +358,45 @@ export class Conversation {
           session: this.session,
           segment: o.segment,
           minimumSilenceMs: state.finish,
-          checkStop: state.checkStop,
+          recheckShortAudio: state.recheckShortAudio,
         });
       return;
     }
-    this.publish({ type: 'recognition.final', engine: 'fun-asr-nano', changed: state.changed, decodeMs: o.decodeMs });
-    const previous = this.interrupted;
+    this.publish({
+      type: 'recognition.final',
+      engine: 'fun-asr-nano',
+      changed: state.changed,
+      decodeMs: o.decodeMs,
+    });
+
     this.interrupted = undefined;
     this.announcements.activity();
-    if (state.ignore || state.stop) {
+    if (state.ignore) {
+      this.tasks.hold(false);
       this.planner.discard();
-      if (state.ignore) this.publish({ type: 'user.ignored', reason: state.ignore });
-      else this.publish({ type: 'user.partial', text: '' });
+      this.publish({ type: 'user.ignored', reason: state.ignore });
       return;
     }
     const end = Math.max(o.onsetAt, o.lastVoiceAt - 120);
-    let text = state.text;
-    if (
-      previous?.source === 'voice' &&
-      !previous.executing &&
-      !previous.local &&
-      continuesPrevious(text, !!previous.presentation?.audible, o.onsetAt - previous.userAt)
-    ) {
-      if (this.history.at(-1) === previous.history) this.history.pop();
-      this.context.supersede?.(previous.history);
-      text = previous.history.user.replace(/[。！？!?]$/u, '') + '，' + text;
-    }
-    this.begin(text, 'voice', o.lastVoiceAt, end, state.clarification);
+    if (state.invalid && this.tasks.heldWriter)
+      this.tasks.suspend('语音未识别完整，写任务已暂停', this.tasks.heldWriter);
+    this.begin(
+      state.text,
+      'voice',
+      o.lastVoiceAt,
+      end,
+      state.invalid ? '刚才有一段没听清，能再说一遍吗？' : undefined,
+    );
   }
 
   receipt(receipt: PlaybackReceipt) {
     const response = this.current?.generation === receipt.generation ? this.current : this.previous?.response;
     if (!response || response.generation !== receipt.generation || response.turnId !== receipt.turnId) return;
     if (response.abort.signal.aborted && receipt.phase !== 'finished' && receipt.phase !== 'stopped') return;
-    const clip = response.presentation?.ledger.lines[receipt.sentenceId-1];
+    const clip = response.presentation?.ledger.lines[receipt.sentenceId - 1];
     const pending = clip && !clip.finished && !clip.stopped;
     response.presentation?.receipt(receipt);
-    if (pending && (clip.finished || clip.stopped))
-      this.context.delivered?.(response.history, 'interrupted');
+    if (pending && (clip.finished || clip.stopped)) this.context.delivered?.(response.history, 'interrupted');
   }
 
   act(sample: ActingSample) {
@@ -402,7 +425,7 @@ export class Conversation {
     const response = this.current;
     if (!response) return;
     this.current = undefined;
-    this.context.delivered?.(response.history,'interrupted');
+    this.context.delivered?.(response.history, 'interrupted');
     this.previous = { response, stoppedAt: this.now() };
     if (response.presentation) {
       this.publish({
@@ -410,7 +433,7 @@ export class Conversation {
         type: 'speech.cancel',
         onsetAt: onsetAt === undefined ? undefined : Math.round(onsetAt),
       });
-      if (response.presentation.audible && this.profileRevision === this.context.revision) {
+      if (response.presentation.ledger.lines.length && this.profileRevision === this.context.revision) {
         this.replay = response.presentation;
         this.unspoken = undefined;
       }
@@ -438,45 +461,39 @@ export class Conversation {
     const audioSignal = AbortSignal.any([abort.signal, audio.signal]);
     const history: HeardTurn = { turnId: key.turnId, user: text, assistant: [] };
     let local: string | undefined;
-    let review: TaskReview | undefined;
-    let reviewId: string | undefined;
     let actingHistory: readonly HeardTurn[] = [];
-    const retracted = retractsMemory(text);
-    const intent = taskControl(text);
     try {
       this.syncProfile();
       if (forced) local = forced;
-      else if (retracted) local = '好，这次不改记忆。';
-      else if (withdrawn(text) && intent !== 'cancel') {
-        local = this.tasks.busy
-          ? '后台任务还在运行。我没听清要停哪一步，你可以在对话记录里取消。'
-          : '好，我先不动。';
-      } else {
-        const control = this.tasks.control(text);
-        if (control && intent !== 'status' && intent !== 'cancel') reviewId = this.tasks.receiptId;
-        if (typeof control === 'object') review = control;
-        local = typeof control === 'string' ? control : this.context.confirm?.(history,source);
-        this.syncProfile();
-        if (!control && !local && source === 'voice') local = SpeechComposer.local(text);
-      }
+      else if (!announcement) this.context.confirm?.(history, source);
       if (this.synth && this.acting) actingHistory = this.context.visibleHistory?.(this.history) ?? this.history;
     } catch (error) {
       console.warn('[人格与记忆] ' + String(error));
       local = '本机记忆暂时没读到。你可以再试一次。';
     }
-    const playback = !local && !review && asksPlayback(text);
-    if (!playback && !announcement) this.unspoken = undefined;
-    if (local || review || playback || source === 'text') this.planner.discard();
+    if (
+      local ||
+      announcement ||
+      source === 'text' ||
+      this.tasks.busy ||
+      this.replay?.ledger.lines.some((l) => l.stopped)
+    )
+      this.planner.discard();
     this.announcements.activity();
-    const semantic = this.mode === 'auto' && !local && !review && !playback && !mentionsDirection(text) &&
-      process.env.AUTO_AGENT_SEMANTIC_ACTING !== '0';
-    const operation = parseMemory(text)?.command.op;
-    const actorInputAllowed = !sensitive(text) && operation !== 'forget' && operation !== 'correct' && !retracted;
+    const semantic = this.mode === 'auto' && !local && process.env.AUTO_AGENT_SEMANTIC_ACTING !== '0';
+    const actorInputAllowed = !sensitive(text);
     const acting =
       this.synth &&
       this.acting &&
-      new ActingTurn(this.acting, key, actorInputAllowed ? text : '', actingHistory, audioSignal, event => this.publish(event),
-        semantic && actorInputAllowed ? this.model.choreograph?.bind(this.model) : undefined);
+      new ActingTurn(
+        this.acting,
+        key,
+        actorInputAllowed ? text : '',
+        actingHistory,
+        audioSignal,
+        (event) => this.publish(event),
+        semantic && actorInputAllowed ? this.model.choreograph?.bind(this.model) : undefined,
+      );
     const presentation =
       this.synth &&
       new Presentation(
@@ -484,16 +501,16 @@ export class Conversation {
         history,
         this.synth,
         audioSignal,
-        event => this.publish(event),
+        (event) => this.publish(event),
         this.pcm,
         acting,
         (line, samples, accept) => {
           if (this.closed || this.profileRevision !== this.context.revision) return;
           this.prefix = {
             id: line.generation,
-            accept: text => {
+            accept: (text) => {
               accept(text);
-            this.context.delivered?.(history,'interrupted');
+              this.context.delivered?.(history, 'interrupted');
               if (history.interrupted?.prefix)
                 this.publish({
                   type: 'speech.prefix',
@@ -516,21 +533,19 @@ export class Conversation {
       history,
       userAt,
       source,
-      review,
-      reviewId,
-      local: !!local,
+      announcement,
     };
     this.current = response;
-    this.lastQuestion = false;
-    if (!forced && this.history.length >= 24) this.history.shift();
-    if (!forced) this.history.push(history);
+
+    if (!forced && !announcement && this.history.length >= 24) this.history.shift();
+    if (!forced && !announcement) this.history.push(history);
     this.publish({
       ...key,
       type: 'turn.confirmed',
       text,
       ...(history.memory ? { memory: history.memory } : {}),
       source,
-      strategy: playback || (local && !history.continuation) ? 'single' : this.mode,
+      strategy: local ? 'single' : this.mode,
       endpointAt: Math.round(this.now()),
       endOfSpeechAt: Math.round(endOfSpeechAt),
     });
@@ -538,22 +553,57 @@ export class Conversation {
     void this.run(response, local);
   }
 
-  private async *reply(response: Response, context: DialogueContext) {
+  private async *reply(response: Response, context: DialogueContext, draft?: ReturnType<ReplyPlanner['take']>) {
     const { key, abort, history } = response;
     let spoke = false;
     for await (const update of this.model.reply(
       {
         context,
-        user: history.continuation ?? history.user,
+        draft,
+        user: history.user,
         signal: abort.signal,
         source: response.source,
         voiceOutput: !!response.presentation,
-        review: response.review,
-        avatar: { state: this.look, apply: patch => this.changeLook(response, patch) },
+        announcement: response.announcement,
+        state: () => this.announcements.snapshot(),
+        playback: () => ({
+          previous: this.unspoken ?? this.replay?.ledger.snapshot(),
+          current: response.presentation?.ledger.snapshot() ?? { heard: history.assistant },
+        }),
+        read: (id) => {
+          response.reviewId = id;
+        },
+        memory: this.context.memory
+          ? (name, args) => {
+              abort.signal.throwIfAborted();
+              const result = this.context.memory!(history, name, args);
+              this.syncProfile();
+              if (history.memory || name === 'memory_skip') response.acting?.forgetContext();
+              if (history.memory) {
+                this.publish({ ...key, type: 'memory.updated', memory: history.memory });
+                Object.assign(
+                  context,
+                  this.context.snapshot(
+                    this.history.filter((h) => h !== history),
+                    history.user,
+                    history,
+                  ),
+                );
+                delete context.speechMemories;
+                delete context.recollection;
+              }
+              return result;
+            }
+          : undefined,
+        avatar: { state: this.look, apply: (patch) => this.changeLook(response, patch) },
         dsh: {
           sessionId: this.tasks.session,
           busy: this.tasks.busy,
-          task: execute => {
+          tasks: this.tasks,
+          release: () => {
+            if (this.current === response && !this.turns.active) this.tasks.hold(false);
+          },
+          task: (execute, work) => {
             response.executing = true;
             return this.tasks.run(
               key,
@@ -562,22 +612,31 @@ export class Conversation {
               (signal, scope) =>
                 execute(signal, {
                   ...scope,
-                  tool: name => {
+                  tool: (name) => {
                     if (!signal.aborted) this.publish({ ...key, type: 'dsh.tool', name });
                     scope.tool(name);
                   },
                 }),
+              work,
             );
           },
-          tool: name => {
+          tool: (name) => {
             if (!abort.signal.aborted) this.publish({ ...key, type: 'dsh.tool', name });
           },
           ask: (prompt, signal) => this.askDsh(response, prompt, signal),
         },
       },
-      asksPlayback(history.user) ? 'single' : this.mode,
+      this.mode,
     )) {
       abort.signal.throwIfAborted();
+      if (update.type === 'retract') {
+        await response.presentation?.retract();
+        continue;
+      }
+      if (update.type === 'listen') {
+        response.silent = true;
+        continue;
+      }
       if (update.type === 'text') {
         if (!spoke && update.text.trim()) {
           this.publish({ ...key, type: 'model.first', role: 'speech' });
@@ -585,14 +644,20 @@ export class Conversation {
         }
         yield update.text;
       } else if (update.type === 'analysis.started') {
-        if (update.tools?.some(name=>name==='dsh_agent'||name==='web_search')) this.context.excludeResult?.(history);
+        if (update.tools?.some((name) => name === 'dsh_agent' || name === 'web_search'))
+          this.context.excludeResult?.(history);
         response.acting?.stopPlanning();
         yield '\n';
         this.publish({ ...key, type: 'model.first', role: 'analysis' });
         if (update.tools?.length) this.publish({ ...key, type: 'thought.tools', tools: update.tools });
       } else if (update.type === 'avatar.direct') {
         response.acting?.stopPlanning();
-        this.publish({ ...key, type: 'avatar.direct', direction: update.direction, immediate: !response.presentation });
+        this.publish({
+          ...key,
+          type: 'avatar.direct',
+          direction: update.direction,
+          immediate: !response.presentation,
+        });
       } else if (update.type === 'reply.sources') {
         history.sources = update.sources;
         this.publish({ ...key, type: 'reply.sources', sources: update.sources });
@@ -618,20 +683,27 @@ export class Conversation {
     const { history } = response;
     if (local) {
       yield local;
-      if (!history.continuation) return;
-      yield '\n';
+      return;
     }
-    const snapshot = this.context.snapshot(this.history.slice(0, this.history.indexOf(history)), history.user, history);
-    if (!response.review && !local) await this.context.enrich?.(snapshot, history, response.abort.signal);
+    const snapshot = this.context.snapshot(
+      this.history.filter((h) => h !== history),
+      history.user,
+      history,
+    );
+    if (!response.announcement && !local) await this.context.enrich?.(snapshot, history, response.abort.signal);
     response.abort.signal.throwIfAborted();
-    if (history.confirmedFact) snapshot.confirmedFact = history.confirmedFact;
     this.tasks.sync(snapshot.revision ?? this.context.revision);
     const prepared = this.planner.take(history.user, snapshot, response.abort.signal);
+    if (prepared && this.model.consumeDraft) {
+      yield* this.reply(response, snapshot, prepared);
+      return;
+    }
     if (prepared) {
       let used = false;
       try {
         for await (const part of prepared) {
           response.abort.signal.throwIfAborted();
+          this.tasks.hold(false);
           if (!used) this.publish({ ...response.key, type: 'model.first', role: 'speech' });
           used = true;
           yield part;
@@ -664,26 +736,34 @@ export class Conversation {
       this.publish({ ...key, type: 'speech.fallback', playedMs: Math.round(played / 24) });
       // Include a sentence blocked before canWrite() created its clip. Never
       // repeat a completed sentence or feed the original request to DSH again.
-      for (const [i, text] of pending.entries()) if (!clips[i]?.finished) display(text);
+      for (const [i, text] of pending.entries()) if (!clips[i]?.finished && !clips[i]?.stopped) display(text);
     };
     for await (const line of sentences(output)) {
       abort.signal.throwIfAborted();
       pending.push(line);
       if (!response.presentation) display(line);
       else {
-        try { await presentation.say(line, 'direct'); }
-        catch (error) { fallback(error); }
+        try {
+          await presentation.say(line, 'direct');
+        } catch (error) {
+          fallback(error);
+        }
       }
     }
     if (response.presentation) {
-      try { await presentation.drain(); }
-      catch (error) { fallback(error); }
+      try {
+        await presentation.drain();
+      } catch (error) {
+        fallback(error);
+      }
     }
-    if (!response.presentation && !isRecap(history.user) && this.profileRevision === this.context.revision) {
+    if (!response.presentation && this.profileRevision === this.context.revision) {
       this.replay = undefined;
       this.unspoken = {
-        text: pending.filter((_, i) => !presentation.ledger.lines[i]?.finished).join(''),
-        heard: presentation.ledger.lines.findLast(line => line.finished)?.text,
+        text: pending
+          .filter((_, i) => !presentation.ledger.lines[i]?.finished && !presentation.ledger.lines[i]?.stopped)
+          .join(''),
+        heard: presentation.ledger.lines.findLast((line) => line.finished)?.text,
       };
     }
   }
@@ -697,22 +777,6 @@ export class Conversation {
         await sleep(20, undefined, { signal: abort.signal });
       }
       abort.signal.throwIfAborted();
-      // A stop receipt may arrive after the new question. Wait only for an
-      // explicit playback request, never add the prefix decode to every turn.
-      if (!local && !response.review && asksPlayback(history.user)) {
-        const until = this.now() + 350;
-        while (this.prefix && this.prefix.id === this.replay?.ledger.key.generation && this.now() < until) {
-          await sleep(15, undefined, { signal: abort.signal });
-        }
-        if (this.context.revision === this.profileRevision) {
-          if (this.unspoken && asksPosition(history.user)) {
-            local = this.unspoken.heard
-              ? '上次完整播完的是“' + this.unspoken.heard + '”。'
-              : '刚才语音出了问题，没有完整播完一句。';
-          } else local = this.unspoken?.text || this.replay?.ledger.answer(history.user);
-          response.local = !!local;
-        }
-      }
       const output = this.output(response, local);
       if (presentation) {
         await this.deliverSpeech(response, presentation, output);
@@ -727,25 +791,30 @@ export class Conversation {
           if (answer.trim()) history.assistant[0] = answer.trim();
         }
       }
-      if (!history.assistant.length) throw Error('本轮没有收到回复。');
+      if (!response.silent && !history.assistant.length) throw Error('本轮没有收到回复。');
       if (this.current === response) {
-        this.context.delivered?.(history,'complete');
+        this.context.delivered?.(history, 'complete');
+        if (response.announcement) this.taskRead(response.announcement);
         if (response.reviewId) this.taskRead(response.reviewId);
-        if (response.presentation && !isRecap(history.user) && this.context.revision === this.profileRevision) {
+        if (response.presentation && history.assistant.length && this.context.revision === this.profileRevision) {
           this.replay = response.presentation;
           this.unspoken = undefined;
         }
         this.announcements.activity();
         if (!this.turns.active) this.publish({ type: 'listening.state', state: 'idle' });
-        this.lastQuestion = isQuestion(history.assistant.at(-1) ?? '');
+        if (!this.turns.active) this.tasks.hold(false);
         this.current = undefined;
         this.previous = { response, stoppedAt: this.now() };
         this.publish({ ...key, type: 'turn.done' });
-        if (!local && !response.review)
-          void this.context.heard?.(history).catch(error => console.warn('[记忆] ' + String(error)));
+        if (!local && !response.announcement)
+          void this.context.heard?.(history).catch((error) => console.warn('[记忆] ' + String(error)));
       }
     } catch (error) {
       if (this.current !== response || abort.signal.aborted) return;
+      if (response.announcement) this.taskRead(response.announcement);
+      if (!this.turns.active && this.tasks.heldWriter)
+        this.tasks.suspend('本轮判断失败，已暂停任务', this.tasks.heldWriter);
+      if (!this.turns.active) this.tasks.hold(false);
       this.stopCurrent('error');
       this.publish({ type: 'error', message: error instanceof Error ? error.message : String(error) });
     }
