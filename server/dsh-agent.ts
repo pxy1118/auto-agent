@@ -43,7 +43,7 @@ export class DshAgent {
   private tail = Promise.resolve();
   private readonly persisted = new Set<string>();
 
-  constructor(private readonly provider: string, private readonly model: string) {}
+  constructor(private readonly provider: string, private readonly model: string, private readonly desktop=false) {}
 
   run(input: string, signal: AbortSignal, scope?: DshScope) {
     const current = this.tail.then(() => this.runTurn(input, signal, scope));
@@ -65,11 +65,11 @@ export class DshAgent {
     const bridge=new WorkerBridge();
     await bridge.open();
     const harness = new DeepSeekHarness({
-      profile: 'sdk', patches: [patch], dshHome: process.env.AUTO_AGENT_DSH_AGENT_HOME || home,
+      profile: 'sdk', patches: this.desktop?[patch,join(appRoot,'server','dsh-desktop.patch.yml')]:[patch], dshHome: process.env.AUTO_AGENT_DSH_AGENT_HOME || home,
       cwd: workspace, processCwd: workspace, provider: this.provider, model: this.model,
       initializeTimeoutMs: 25_000, approvalRequests: true,
       env: { ...process.env,
-        FISH_PIPE:bridge.path, FISH_PIPE_TOKEN:bridge.token,
+        FISH_PIPE:bridge.path, FISH_PIPE_TOKEN:bridge.token, FISH_DESKTOP:this.desktop?'1':'0',
         DSH_PERMISSION_MODE: 'workspace-write',
         DSH_MAX_TOKENS_AS_SUCCESS: 'false',
         AUTO_AGENT_DSH_CREDENTIAL_FILE: join(home, '.credentials.yaml'),

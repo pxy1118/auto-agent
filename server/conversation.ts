@@ -24,9 +24,13 @@ import { sensitive } from '../modules/character/memory-policy.js';
 import type { ContextProvider, HeardTurn, DialogueContext } from './dialogue-policy.js';
 import type { DialogueModel } from './dsh.js';
 import { Presentation, type SendPcm } from './presentation.js';
+import { ScreenCompanion } from './sight.js';
+import type { openScreen } from './screen-source.js';
 
 type Response = TurnKey & {
   silent?: boolean;
+  initiative?: boolean;
+  visual?: boolean;
   announcement?: string;
   executing?: boolean;
   reviewId?: string;
@@ -86,6 +90,54 @@ export class Conversation {
   private closed = false;
 
   private recognitionAfter = -Infinity;
+  private sight?: ScreenCompanion;
+  private initiative?: HeardTurn;
+  private lastActivity = -Infinity;
+
+  configureSight(settings: unknown) {
+    if (this.closed) return;
+    this.planner.discard();
+    if (this.current?.initiative || this.current?.visual) this.stopCurrent('interruption');
+    if (!this.sight && this.model.observeScreen) {
+      this.sight = new ScreenCompanion({
+        observe: this.model.observeScreen.bind(this.model),
+        open: this.openDisplay,
+        associate: this.context.associate?.bind(this.context),
+        emit: (event) => {
+          if (event.type === 'sight.status' && !event.settings) {
+            this.planner.discard();
+            if (this.current?.initiative || this.current?.visual) this.stopCurrent('interruption');
+            this.initiative = undefined;
+          }
+          this.publish(event);
+        },
+        context: (q) => {
+          const { history, character, recollection } = this.context.snapshot(this.history, q);
+          return {
+            history: history
+              .slice(-3)
+              .map((t) => ({ user: t.user.slice(-160), said: t.assistant.join('').slice(-160) })),
+            character,
+            recollection,
+            last: this.initiative?.assistant,
+          };
+        },
+        idle: () =>
+          !this.closed &&
+          !this.working &&
+          !this.turns.active &&
+          !this.dshPending.size &&
+          this.now() - this.lastActivity >= 3000 &&
+          this.context.revision === this.profileRevision,
+        say: (text) => {
+          if (this.voice && !this.working && !this.turns.active) {
+            this.begin('', 'voice', this.now(), this.now(), text, undefined, true);
+          }
+        },
+      });
+    }
+    void this.sight?.configure(settings);
+  }
 
   constructor(
     readonly session: number,
@@ -97,6 +149,7 @@ export class Conversation {
     private readonly asr: (message: AsrInput) => void,
     private readonly pcm: SendPcm,
     private acting?: ActingWorker,
+    private openDisplay?: typeof openScreen,
   ) {
     this.planner = new ReplyPlanner(model, (e) => this.publish(e));
   }
@@ -108,11 +161,7 @@ export class Conversation {
   avatarState(input: unknown, turnId?: unknown, generation?: unknown) {
     const pending = this.pendingLook;
     const initial = turnId === undefined && generation === undefined;
-    if (
-      initial
-        ? this.look !== undefined
-        : !pending || pending.turnId !== turnId || pending.generation !== generation
-    )
+    if (initial ? this.look !== undefined : !pending || pending.turnId !== turnId || pending.generation !== generation)
       return;
     try {
       this.look = input === null ? null : readLookState(input);
@@ -162,6 +211,8 @@ export class Conversation {
   syncProfile() {
     const revision = this.context.revision;
     if (this.profileRevision !== revision) {
+      this.sight?.stop('记忆已更新，已停止观察');
+      this.initiative = undefined;
       this.history.length = 0;
       this.previous = undefined;
       this.interrupted = undefined;
@@ -200,7 +251,10 @@ export class Conversation {
 
   setVoice(synth: Synthesizer | undefined) {
     if (this.closed || this.synth === synth) return;
-    if (!synth) this.announcements.clear();
+    if (!synth) {
+      this.announcements.clear();
+      if (this.current?.initiative) this.stopCurrent('interruption');
+    }
     this.synth = synth;
     this.resetRecognition();
   }
@@ -218,6 +272,7 @@ export class Conversation {
   submit(raw: string) {
     const text = raw.trim();
     if (this.closed || raw.length > MAX_TEXT_LENGTH || !text) return;
+    this.sight?.interrupt();
     if (this.voice) this.resetRecognition();
     const at = this.now();
     this.tasks.hold(true);
@@ -253,8 +308,7 @@ export class Conversation {
         !row.selected.every((label: unknown) => question.options.some((option) => option.label === label))
       )
         return;
-      const custom =
-        question.allowCustom && typeof row.custom === 'string' ? row.custom.trim().slice(0, 2000) : '';
+      const custom = question.allowCustom && typeof row.custom === 'string' ? row.custom.trim().slice(0, 2000) : '';
       if (!row.selected.length && !custom) return;
       return { id: question.id, selected: row.selected as string[], ...(custom ? { custom } : {}) };
     });
@@ -314,6 +368,9 @@ export class Conversation {
     });
     if (!state) return;
     if (state.started) {
+      this.lastActivity = this.now();
+      this.sight?.interrupt();
+      if (current?.initiative) this.stopCurrent('interruption', o.onsetAt);
       this.tasks.hold(true);
       this.interrupted = undefined;
       this.publish({ type: 'user.started', onsetAt: Math.round(o.onsetAt) });
@@ -324,7 +381,7 @@ export class Conversation {
     if (state.final) this.planner.confirm(state.id, state.revision);
     if (!state.final && state.partial !== undefined)
       this.publish({ type: 'user.partial', text: state.partial, utteranceId: state.id, revision: state.revision });
-    if (current && state.action) {
+    if (current && this.current === current && state.action) {
       if (state.action === 'cancel') {
         this.interrupted = current;
         this.stopCurrent('interruption', o.onsetAt);
@@ -332,8 +389,7 @@ export class Conversation {
         current.presentation.hold(state.action === 'hold');
         this.publish({
           ...current.key,
-          type:
-            state.action === 'hold' ? 'speech.hold' : state.action === 'duck' ? 'speech.duck' : 'speech.resume',
+          type: state.action === 'hold' ? 'speech.hold' : state.action === 'duck' ? 'speech.duck' : 'speech.resume',
           onsetAt: Math.round(o.onsetAt),
         });
       }
@@ -341,6 +397,7 @@ export class Conversation {
     if (!state.final) {
       if (
         this.preview &&
+        !this.initiative &&
         this.mode === 'auto' &&
         this.context.revision === this.profileRevision &&
         !this.tasks.busy &&
@@ -348,9 +405,10 @@ export class Conversation {
         !this.interrupted?.executing &&
         state.speculative
       ) {
-        this.planner.prepare(state.id, state.revision, state.text, () =>
-          this.context.snapshot(this.history, state.text),
-        );
+        this.planner.prepare(state.id, state.revision, state.text, () => ({
+          ...this.context.snapshot(this.history, state.text),
+          visual: this.sight?.preview(),
+        }));
       }
       if (state.finish !== undefined)
         this.asr({
@@ -380,13 +438,7 @@ export class Conversation {
     const end = Math.max(o.onsetAt, o.lastVoiceAt - 120);
     if (state.invalid && this.tasks.heldWriter)
       this.tasks.suspend('语音未识别完整，写任务已暂停', this.tasks.heldWriter);
-    this.begin(
-      state.text,
-      'voice',
-      o.lastVoiceAt,
-      end,
-      state.invalid ? '刚才有一段没听清，能再说一遍吗？' : undefined,
-    );
+    this.begin(state.text, 'voice', o.lastVoiceAt, end, state.invalid ? '刚才有一段没听清，能再说一遍吗？' : undefined);
   }
 
   receipt(receipt: PlaybackReceipt) {
@@ -405,6 +457,7 @@ export class Conversation {
 
   end() {
     if (this.closed) return;
+    this.sight?.stop();
     this.closed = true;
     this.announcements.clear();
     this.planner.discard();
@@ -454,7 +507,19 @@ export class Conversation {
     endOfSpeechAt: number,
     forced?: string,
     announcement?: string,
+    initiative = false,
   ) {
+    this.lastActivity = this.now();
+    if (!initiative) this.sight?.interrupt();
+    if (
+      !forced &&
+      !announcement &&
+      this.sight?.enabled &&
+      /^(?:大肥鱼[，, ]*)?(?:别看了|停止看屏|关闭(?:自主)?视觉|停止观察|不要再看屏幕了)[。！! ]*$/u.test(text)
+    ) {
+      this.sight.stop();
+      forced = '好，我已经停止观察了。';
+    }
     const key = { turnId: ++this.turn, generation: ++this.generation };
     const abort = new AbortController();
     const audio = new AbortController();
@@ -534,14 +599,17 @@ export class Conversation {
       userAt,
       source,
       announcement,
+      initiative,
     };
     this.current = response;
+    if (initiative) this.initiative = history;
 
     if (!forced && !announcement && this.history.length >= 24) this.history.shift();
     if (!forced && !announcement) this.history.push(history);
     this.publish({
       ...key,
       type: 'turn.confirmed',
+      ...(initiative ? { initiative: true } : {}),
       text,
       ...(history.memory ? { memory: history.memory } : {}),
       source,
@@ -565,6 +633,7 @@ export class Conversation {
         source: response.source,
         voiceOutput: !!response.presentation,
         announcement: response.announcement,
+        eyes: response.announcement ? undefined : this.eyesFor(response, context),
         state: () => this.announcements.snapshot(),
         playback: () => ({
           previous: this.unspoken ?? this.replay?.ledger.snapshot(),
@@ -679,6 +748,23 @@ export class Conversation {
     }
   }
 
+  private eyesFor(response: Response, context: DialogueContext) {
+    const eyes = this.sight?.front(response.history.user, {
+      character: context.character,
+      memories: context.speechMemories,
+      events: context.recollection,
+      history: context.history.slice(-3),
+      last: context.lastInitiative,
+    });
+    if (!eyes) return;
+    const look = eyes.look;
+    eyes.look = (name, args, signal) => {
+      response.visual = true;
+      return look(name, args, signal);
+    };
+    return eyes;
+  }
+
   private async *output(response: Response, local?: string) {
     const { history } = response;
     if (local) {
@@ -690,6 +776,12 @@ export class Conversation {
       history.user,
       history,
     );
+    if (!response.announcement) snapshot.visual = this.sight?.preview();
+    if (this.initiative && response.turnId - this.initiative.turnId <= 5) {
+      const t = this.initiative;
+      const text = t.assistant.join('') + (t.interrupted?.prefix ?? '');
+      if (text) snapshot.lastInitiative = { text, afterTurn: t.turnId };
+    } else this.initiative = undefined;
     if (!response.announcement && !local) await this.context.enrich?.(snapshot, history, response.abort.signal);
     response.abort.signal.throwIfAborted();
     this.tasks.sync(snapshot.revision ?? this.context.revision);
@@ -805,6 +897,7 @@ export class Conversation {
         if (!this.turns.active) this.tasks.hold(false);
         this.current = undefined;
         this.previous = { response, stoppedAt: this.now() };
+        this.lastActivity = this.now();
         this.publish({ ...key, type: 'turn.done' });
         if (!local && !response.announcement)
           void this.context.heard?.(history).catch((error) => console.warn('[记忆] ' + String(error)));

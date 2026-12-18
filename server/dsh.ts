@@ -1,4 +1,7 @@
 import { DshRuntime } from './dsh-runtime.js';
+import { randomUUID } from 'node:crypto';
+import type { SightImages } from './sight-images.js';
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import {
   BlockAssembler,
   ReasoningEffortId,
@@ -17,7 +20,8 @@ import type { SemanticInput, SemanticPlanner } from '../shared/semantic-acting.j
 import { semanticPrompt } from '../modules/live2d/semantic-prompt.js';
 import { appearanceFrom, directionFrom } from '../modules/live2d/director.js';
 import { groundedReply, searchDates, searchHits, webSearch, type SearchHit } from './web-search.js';
-import { actions, parseAction, guidance } from './interaction.js';
+import { actions, parseAction, guidance, sightActions } from './interaction.js';
+import type { Eyes } from './sight.js';
 import { privateContent } from '../modules/character/experience.js';
 
 export type SpeechRequest = {
@@ -29,6 +33,7 @@ export type SpeechRequest = {
   dsh?: DshScope;
   draft?: AsyncIterable<string> & { assembled: BlockAssembler };
   announcement?: string;
+  eyes?: Eyes;
   state?: () => unknown;
   playback?: () => unknown;
   memory?: (name: string, args: Record<string, unknown>) => unknown;
@@ -45,6 +50,7 @@ export type ReplyUpdate =
   | { type: 'dsh.result'; text: string }
   | { type: 'avatar.direct'; direction: Direction };
 export interface DialogueModel {
+  observeScreen?: import('./sight.js').Observe;
   choreograph?: SemanticPlanner;
   consumeDraft?: boolean;
   preview?(
@@ -64,6 +70,7 @@ function optionsFor(
   model: string,
 ): GenerateOptions {
   const { context: c } = r;
+  const visual = r.eyes ?? c.visual;
   const body = {
     ...c.character,
     preferences: c.preferences,
@@ -71,6 +78,8 @@ function optionsFor(
     近期经历: c.recollection,
     recent: c.history,
     latest: r.user,
+    visualFrames: visual?.scenes,
+    lastInitiative: c.lastInitiative,
     source: r.source,
     voice: r.voiceOutput,
     avatar: r.avatar?.state,
@@ -89,6 +98,12 @@ function optionsFor(
     system:
       c.system +
       guidance +
+      (visual
+        ? '视觉已获授权。用户明确展示画面、要你看屏幕时直接调用 look_screen，比较刚才与现在用 look_again，询问过去用 recall_scene。visualFrames 只提供以前实际看过的编号和时间。没有证据不要猜。视觉调用单独进行，不要先说话。' +
+          (visual.auto
+            ? '你也可以出于兴趣看一眼或用 attend_later 留下一个稍后关注的问题，非用户要求的观察务必传 invited=false。'
+            : '仅在用户明确要求时看。')
+        : '当前没有陪伴视觉，不得假装看到屏幕或擅自截图。') +
       (r.voiceOutput ? '正在语音交谈。用短句，控制单次发言长度，先说最有用的部分，留给对方接话的机会。' : '') +
       searchDates() +
       (r.announcement ? '现在是后台回执到达。只在适合插话时口头简报，保护隐私，不念路径与链接。' : ''),
@@ -98,8 +113,7 @@ function optionsFor(
 }
 export class DshModel implements DialogueModel {
   readonly provider =
-    process.env.AUTO_AGENT_DSH_PROVIDER ||
-    (process.env.DEEPSEEK_API_KEY ? 'deepseek-official' : 'deepseek-account');
+    process.env.AUTO_AGENT_DSH_PROVIDER || (process.env.DEEPSEEK_API_KEY ? 'deepseek-official' : 'deepseek-account');
   readonly model = process.env.AUTO_AGENT_DSH_MODEL || 'deepseek-flash';
   readonly usage = { requests: 0, inputTokens: 0, outputTokens: 0 };
   private readonly agent = new DshAgent(this.provider, this.model);
@@ -187,6 +201,53 @@ export class DshModel implements DialogueModel {
     return JSON.parse(text.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/iu, '$1'));
   }
 
+  async observeScreen(
+    system: string,
+    input: unknown,
+    images: Buffer[],
+    signal: AbortSignal,
+    usage: (tokens: number) => void,
+  ): Promise<unknown> {
+    const store = this.runtime.ctx.attachments as SightImages;
+    const refs: ImageAttachmentRef[] = [];
+    const assembled = new BlockAssembler();
+    try {
+      for (const data of images) {
+        signal.throwIfAborted();
+        refs.push(await store.saveImage({ mediaType: 'image/jpeg', data }));
+      }
+      signal.throwIfAborted();
+      let result = '';
+      for await (const part of this.text(
+        {
+          provider: this.provider,
+          model: this.model,
+          system,
+          signal,
+          reasoningEffort: ReasoningEffortId('off'),
+          maxTokens: 550,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: JSON.stringify(input) },
+                ...refs.map((attachment) => ({ type: 'image' as const, attachment })),
+              ],
+            },
+          ],
+        },
+        assembled,
+      ))
+        result += part;
+      return JSON.parse(result.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/iu, '$1'));
+    } finally {
+      store.releaseImages(refs);
+      const u = assembled.usage;
+      if (u)
+        usage(u.totalTokens ?? u.inputTokens + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0) + u.outputTokens);
+    }
+  }
+
   async memoryDecision(system: string, input: unknown, signal: AbortSignal): Promise<unknown> {
     let text = '';
     for await (const part of this.text({
@@ -227,7 +288,9 @@ export class DshModel implements DialogueModel {
       optionsFor(
         { context, user, signal, source: 'voice', voiceOutput: true },
         [],
-        actions,
+        context.visual
+          ? [...actions, ...sightActions.filter((t) => context.visual!.auto || t.name !== 'attend_later')]
+          : actions,
         this.provider,
         this.model,
       ),
@@ -276,8 +339,7 @@ export class DshModel implements DialogueModel {
       if (scope?.control) await waitUntilReleased(scope.control, signal);
       const task = scope?.control?.current();
       const key = query.toLowerCase().trim();
-      if (queries.has(key) || privateContent(query.replace(/https?:\/\//giu, '')) || task?.network === false)
-        break;
+      if (queries.has(key) || privateContent(query.replace(/https?:\/\//giu, '')) || task?.network === false) break;
       queries.add(key);
       scope?.tool('web_search');
       const notice = { name: 'web_search', version: task?.version ?? 1, callId: String(round) };
@@ -338,6 +400,35 @@ export class DshModel implements DialogueModel {
       const policy = scope?.control?.current() ?? w;
       const goal = policy.goal;
       if (w.kind === 'native') {
+        if (w.desktop) {
+          const permission = await scope?.ask(
+            {
+              id: randomUUID(),
+              kind: 'approval',
+              tool: 'Computer Use',
+              detail: '独立桌面任务，可能读取、截图和控制应用，DSH 可能保存任务附件。仅批准本次委托。\n' + goal,
+            },
+            signal,
+          );
+          signal.throwIfAborted();
+          if (
+            !permission ||
+            !('approved' in permission) ||
+            !permission.approved ||
+            (scope?.control && scope.control.current().goal !== goal)
+          )
+            return { complete: false, text: '未获电脑操作授权。', usedTools: false, tools: [], sources: [] };
+          const desktop = new DshAgent(this.provider, this.model, true);
+          try {
+            return await desktop.run(
+              '仅通过 cua 操作明确委托的应用，遵守应用审批，失败时如实报告，不尝试其他操作方式。任务：' + goal,
+              signal,
+              scope,
+            );
+          } finally {
+            await desktop.close();
+          }
+        }
         const agent = w.write ? this.agent : this.reader;
         const input = command
           ? goal
@@ -359,11 +450,7 @@ export class DshModel implements DialogueModel {
   }
   // Wake on fresh evidence only, never on an idle timer. The job outlives the
   // speaker. A finished job supersedes an unfinished progress suggestion.
-  private async *follow(
-    r: SpeechRequest,
-    w: Work,
-    work: Promise<DshResult>,
-  ): AsyncGenerator<ReplyUpdate, DshResult> {
+  private async *follow(r: SpeechRequest, w: Work, work: Promise<DshResult>): AsyncGenerator<ReplyUpdate, DshResult> {
     const tasks = r.dsh?.tasks;
     const job = tasks?.active.find((j) => j.goal === w.goal && j.kind === w.kind && !j.detached);
     if (!tasks || !job) return await work;
@@ -453,14 +540,14 @@ export class DshModel implements DialogueModel {
         if (t.name === 'continue_task') return !!writer;
         if (t.name === 'read_task_evidence') return !!tasks?.busy && !writer;
         if (t.name.endsWith('_task') || t.name === 'set_delivery')
-          return t.name === 'inspect_task' || t.name === 'set_delivery'
-            ? !!tasks?.snapshot().length
-            : !!tasks?.busy;
+          return t.name === 'inspect_task' || t.name === 'set_delivery' ? !!tasks?.snapshot().length : !!tasks?.busy;
         if (t.name.startsWith('memory_')) return !!r.memory;
         if (t.name === 'live2d_appearance') return !!r.avatar?.state;
         if (t.name === 'live2d_direct') return r.avatar?.state !== null;
         return true;
       });
+      if (!writer && !external && r.eyes && round === 0)
+        tools.push(...sightActions.filter((t) => r.eyes!.auto || t.name !== 'attend_later'));
       const draft = round === 0 ? r.draft : undefined;
       const assembled = draft?.assembled ?? new BlockAssembler();
       const options = optionsFor(r, notes, tools, this.provider, this.model);
@@ -518,6 +605,25 @@ export class DshModel implements DialogueModel {
           throw Error('工作已暂停，未放行原操作。');
         }
         continue;
+      }
+      // A visual result never re-enters the action loop or a worker session.
+      const visual = batch.find((b) => sightActions.some((t) => t.name === b.call.name));
+      if (visual && r.eyes && !writer) {
+        const { call, args } = visual;
+        if (call.name === 'attend_later' || args.invited !== true) {
+          if (call.name === 'attend_later') r.eyes.revisit(String(args.question), Number(args.seconds));
+          else r.eyes.consider(call.name, args);
+          if (speech) return;
+          notes.push({ attention: '本轮未查看画面，先正常回应用户。' });
+          external = true;
+          continue;
+        } else {
+          const line = await r.eyes.look(call.name, args, r.signal);
+          r.signal.throwIfAborted();
+          if (line) yield { type: 'text', text: line };
+          else if (!speech) yield { type: 'listen' };
+          return;
+        }
       }
       // Install all revisions before allowing a worker out of the speech barrier.
       for (const {
@@ -578,8 +684,7 @@ export class DshModel implements DialogueModel {
         return;
       }
       if (!batch.length) continue;
-      if (!batch.every((b) => b.call.name === 'recall_speech' || b.call.name === 'memory_recall'))
-        r.dsh?.release?.();
+      if (!batch.every((b) => b.call.name === 'recall_speech' || b.call.name === 'memory_recall')) r.dsh?.release?.();
       for (const {
         call: { name },
         args: a,
@@ -644,7 +749,8 @@ export class DshModel implements DialogueModel {
               kind,
               goal,
               silent: a.silent === true,
-              write: kind === 'native' && a.write === true,
+              desktop: kind === 'native' && a.desktop === true,
+              write: kind === 'native' && (a.desktop === true || a.write === true),
               network: kind === 'web' || a.network === true,
             };
             if (query) throw Error('请将同一委托合并为一项工作');

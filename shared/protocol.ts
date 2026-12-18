@@ -30,6 +30,7 @@ export type PlaybackReceipt = SentenceKey & {
   playedSamples: number;
 };
 export type ClientMessage =
+  | import('./sight.js').SightControl
   | { type: 'avatar.state'; state: AvatarLook | null; turnId?: number; generation?: number }
   | { type: 'start'; mode?: Mode; voice?: boolean; preview?: boolean; temporary?: boolean }
   | { type: 'preview'; enabled: boolean }
@@ -42,6 +43,7 @@ export type ClientMessage =
   | PlaybackReceipt | ActingSample;
 
 export type ConversationEvent =
+  | import('./sight.js').SightStatus | import('./sight.js').SightReaction
   | { type: 'listening.state'; state: Listening; nod?: boolean }
   | ({ type: 'speech.duck' | 'speech.hold' | 'speech.resume' | 'speech.cancel' | 'speech.retract'; onsetAt?: number } & TurnKey)
   | ({ type: 'task.announcement'; id: string } & TurnKey)
@@ -56,7 +58,7 @@ export type ConversationEvent =
   | { type: 'user.partial'; text: string; utteranceId?: number; revision?: number }
   | { type: 'user.ignored'; reason: 'backchannel' | 'echo' | 'empty' | 'uncertain' }
   | { type: 'recognition.final'; engine: 'fun-asr-nano'; changed: boolean; decodeMs?: number }
-  | ({ type: 'turn.confirmed'; text: string; source: InputSource; endpointAt: number; endOfSpeechAt: number; strategy: Mode;
+  | ({ type: 'turn.confirmed'; text: string; source: InputSource; initiative?: boolean; endpointAt: number; endOfSpeechAt: number; strategy: Mode;
        memory?: 'saved' | 'changed' | 'forgotten' } & TurnKey)
   | ({ type: 'speech.fallback'; playedMs: number } & TurnKey)
   | ({ type: 'turn.stop'; reason: 'interruption' | 'ended' | 'error'; onsetAt?: number } & TurnKey)

@@ -38,6 +38,10 @@ export class CharacterContext implements ContextProvider {
     if (options) this.cognition = new Cognition(store, options, now);
   }
 
+  async associate(fact:string,signal:AbortSignal){
+    if(this.temporary||!this.cognition)return [];
+    return this.cognition.associate(fact,signal);
+  }
   beginSession(temporary = false) {
     this.activeEvents.clear();
     this.temporary = temporary;

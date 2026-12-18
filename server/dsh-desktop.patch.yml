@@ -1,0 +1,8 @@
+- insert:
+    - id: fish-desktop-provider
+      name: '@deepseek-ai/dsh-computer-use'
+    - id: fish-desktop-windows
+      name: '@deepseek-ai/dsh-cua-windows'
+      config:
+        agentPreset: false
+        blockSystemInput: true

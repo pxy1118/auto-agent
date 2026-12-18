@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { connectInference } from './resident.js';
 import { WebSocket, WebSocketServer } from 'ws';
+import {displays} from './screen-source.js';
 import { AUDIO_HEADER_BYTES, MIC_FRAME_BYTES, type PlaybackReceipt, type TimedEvent } from '../shared/protocol.js';
 import type { AsrInput, AsrOutput } from './asr-worker.js';
 import { createBreeze, type Synthesizer } from './breeze.js';
@@ -50,6 +51,7 @@ const staticFiles: Record<string, [string, string]> = {
   '/style.css': ['client/style.css', 'text/css; charset=utf-8'],
   '/capture.js': ['client/capture.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['dist/client/app.js', 'text/javascript; charset=utf-8'],
+  '/sight.js': ['dist/client/sight.js','text/javascript; charset=utf-8'],
   '/memory-panel.js': ['dist/client/memory-panel.js', 'text/javascript; charset=utf-8'],
   '/player.js': ['dist/client/player.js', 'text/javascript; charset=utf-8'],
   '/avatar.js': ['dist/client/avatar.js', 'text/javascript; charset=utf-8'],
@@ -65,6 +67,10 @@ const server = createServer(async (request, response) => {
     return;
   }
   const path = (request.url ?? '/').split('?')[0];
+  if(path==='/api/displays'&&request.method==='POST'&&sameOrigin(request.headers.origin,host)){
+    response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    response.end(JSON.stringify(await displays()));return;
+  }
   if (path === '/api/memory' && request.method === 'POST' && sameOrigin(request.headers.origin, host)) {
     response.setHeader('Cache-Control', 'no-store');
     if (!character) { response.writeHead(503).end(); return; }
@@ -265,6 +271,7 @@ sockets.on('connection', socket => {
       return;
     }
     if (!session) return;
+    if(message.type==='sight.set'){session.configureSight(message.settings);return;}
     if (message.type === 'avatar.state') {
       session.avatarState(message.state, message.turnId, message.generation);
       return;

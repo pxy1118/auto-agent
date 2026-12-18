@@ -30,6 +30,16 @@ const idle = { question: false, reference: '', audible: false, active: false };
 const talking = { ...idle, active: true, audible: true };
 const key = { turnId: 1, generation: 1 };
 
+test('短插话立即让出话轮，停播后仍等用户接上问题，普通开场沿用原端点', () => {
+  const turns = new TurnController();
+  const phrase = '我想再问一件事情';
+  assert.equal(turns.observe(mic(phrase), talking)?.action, 'cancel');
+  const breath = mic(phrase, { silenceMs: 1200 });
+  assert.equal(turns.observe(breath, idle)?.finish, undefined);
+  assert.ok(new TurnController().observe(breath, idle)?.finish);
+  assert.ok(turns.observe(mic(phrase + '几点结束', { voicedMs: 2800, silenceMs: 850 }), idle)?.finish);
+});
+
 test('短音频仅在口播且转写为空时复核，复核音频不包含静音尾部也不影响滚动游标', () => {
   const s = new SpeechSegmenter(1, []);
   for (let frame = 1; frame <= 120; frame++) s.append(frame, new Float32Array(320).fill(frame), 0);

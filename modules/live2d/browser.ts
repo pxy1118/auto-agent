@@ -161,6 +161,11 @@ export async function mountLive2D(canvas: HTMLCanvasElement, manifest: unknown, 
       return true;
     },
     receive(event: ConversationEvent) {
+      if(event.type==='sight.reaction'){
+        if(!active)engine.performance.direct(event.cue==='ponder'?{action_id:'ponder',cue_id:'sight',hold_ms:1900}:
+          {cue_id:'sight',motion:[{ms:360,look_x:-.45,tilt:.17,smile:event.cue==='smile'?.95:0},{ms:680,look_x:0,tilt:0,smile:0}]});
+        return;
+      }
       if(event.type==='listening.state') {
         attention.set(event.state, event.nod && !active);
         return;

@@ -9,6 +9,11 @@ const web = new Set(['web_search', 'web_fetch']);
 const file = new Set(['write', 'edit', 'apply_patch']);
 export function denial(p, name, version) {
   if (!p || p.version !== version) return 'Expired task step. Replan from the latest user instruction.';
+  if(process.env.FISH_DESKTOP==='1') {
+    if(name==='ask_user_question'||(name==='cua'&&p.write&&version===1))return;
+    return 'Desktop task only. Use cua on the approved application. A changed task requires a new approval.';
+  }
+  if(name==='cua_run_code'||name==='cua')return 'Desktop approval required';
   if (read.has(name)) return;
   if (web.has(name)) return p.network ? undefined : 'Network disabled';
   if (file.has(name)) return p.write ? undefined : 'Read only';

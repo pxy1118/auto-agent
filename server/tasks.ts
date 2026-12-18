@@ -13,7 +13,7 @@ export function taskSummary(result: DshResult) {
 import type { Access, Control, Notice, Policy } from './bridge.js';
 import { sensitive } from '../modules/character/memory-policy.js';
 
-export type Work = Access & { goal: string; kind: 'native' | 'web' | 'think'; silent?: boolean };
+export type Work = Access & { goal: string; kind: 'native' | 'web' | 'think'; silent?: boolean; desktop?: boolean };
 export type Change = {
   op: 'continue_task' | 'pause_task' | 'resume_task' | 'cancel_task' | 'steer_task' | 'set_delivery';
   id: string;

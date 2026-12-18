@@ -191,8 +191,24 @@ export class Cognition {
     return out;
   }
 
+  // A screen observation is only a local search key. Do not assess it or persist its embedding.
+  async associate(fact: string, abort: AbortSignal) {
+    if (!this.encoder || !fact || privateContent(fact)) return [];
+    const now = this.now(),
+      signal = AbortSignal.any([this.stop.signal, abort]);
+    const all = this.candidates(
+      this.store.recent.list(now).filter((r) => r.delivery === 'complete'),
+      this.store.all(),
+      this.store.semantic.all(now),
+      now,
+    );
+    if (!all.length) return [];
+    const ranked = await this.rank(fact, all, signal, this.store.revision, 0.6);
+    return ranked.slice(0, 2).map(({ summary, when }) => ({ summary, when }));
+  }
+
   // Only index compact summaries. Never embed transcripts, raw images or assistant drafts.
-  private async rank(query: string, all: Candidate[], signal: AbortSignal, revision: number) {
+  private async rank(query: string, all: Candidate[], signal: AbortSignal, revision: number, minimum?: number) {
     this.valid(revision, signal);
     const q = this.encoder ? await this.encode(query) : undefined;
     const scores = new Map<string, number>();
@@ -212,10 +228,12 @@ export class Cognition {
         }
         if (vector?.length === q.length) score = vector.reduce((sum, x, i) => sum + x * q[i], 0);
       }
-      scores.set(item.key, score + 0.06 * item.importance + 0.04 * item.weight);
+      if (minimum === undefined || score >= minimum)
+        scores.set(item.key, score + 0.06 * item.importance + 0.04 * item.weight);
     }
     this.valid(revision, signal);
-    const ranked = [...all].sort((a, b) => scores.get(b.key)! - scores.get(a.key)!);
+    const ranked = all.filter((x) => scores.has(x.key)).sort((a, b) => scores.get(b.key)! - scores.get(a.key)!);
+    if (minimum !== undefined) return ranked;
     const batch = new Set([...ranked.slice(0, 5), ...all.slice(0, 2)]);
     for (const item of ranked.slice(0, 2)) {
       for (const other of all) {

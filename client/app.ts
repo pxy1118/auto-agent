@@ -4,6 +4,7 @@ import { AudioRouteController, microphoneOptions, type AudioRoute } from './audi
 import { showAvatar } from './avatar.js';
 import { Player } from './player.js';
 import { mountMemoryPanel } from './memory-panel.js';
+import {mountSight} from './sight.js';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 const workspace = element('workspace');
@@ -70,6 +71,7 @@ type Call = {
   active: boolean;
   key?: TurnKey;
   pendingText?: string;
+  pendingSight?:import('../shared/sight.js').SightSettings;
   audio?: AudioContext;
   captureModule?: Promise<void>;
   player?: Player;
@@ -225,6 +227,12 @@ transcriptToggle.onclick = () => toggleTranscript(transcript.hidden);
 element('transcript-close').onclick = () => toggleTranscript(false, true);
 element('settings-toggle').onclick = () => settings.showModal();
 mountMemoryPanel(settings);
+const sight=mountSight(config=>{
+  const current=call??(config?openCall():undefined);
+  if(!current)return;
+  if(current.active)current.send({type:'sight.set',settings:config});
+  else current.pendingSight=config;
+});
 element('memory-toggle').onclick = () => {
   element<HTMLDetailsElement>('memories').open = true;
   settings.showModal();
@@ -435,6 +443,8 @@ function requestVoice(current: Call) {
 }
 
 function eventReceived(current: Call, event: TimedEvent) {
+  if(event.type==='sight.status'){sight.status(event);return;}
+  if(event.type==='sight.reaction'){void avatar.then(a=>{if(call===current)a?.receive(event)});return;}
   if (event.type === 'session.ready') resetSession(current);
   trace.push(event);
   if (trace.length > 24_000) trace.shift();
@@ -452,6 +462,7 @@ function eventReceived(current: Call, event: TimedEvent) {
   switch (event.type) {
     case 'session.ready':
       current.active = true;
+      if(current.pendingSight){current.send({type:'sight.set',settings:current.pendingSight});current.pendingSight=undefined;}
       if (current.microphone?.route) audioRouteChanged(current, current.microphone, current.microphone.route);
       requestVoice(current);
       if (current.pendingText) current.send({ type: 'user.text', text: current.pendingText });
@@ -718,6 +729,7 @@ function releaseMicrophone(current: Call) {
 function closeCall(current: Call, requested = false) {
   if (call !== current) return;
   call = undefined;
+  sight.reset();
   current.active = false;
   if (requested) current.send({ type: 'stop' });
   current.socket.close();

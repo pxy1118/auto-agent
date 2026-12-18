@@ -34,6 +34,7 @@
         <span class="connection"><i aria-hidden="true"></i><span id="services">连接中</span></span>
       </div>
       <div class="top-actions">
+        <button id="sight-off" class="tool" type="button" hidden title="立即停止屏幕观察" aria-label="立即停止屏幕观察">停止看屏</button>
         <button id="end" class="tool end-button" type="button" aria-label="结束对话" title="结束对话" hidden>
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor" stroke="none"/></svg>
           <span>结束对话</span>
@@ -155,6 +156,20 @@
       <p class="capture">开始前选择。临时对话不读取或写入大肥鱼的跨会话记忆。模型服务和 DSH 仍有各自的记录。</p>
       <label class="capture"><input id="preview" type="checkbox" checked> 提前准备回复</label>
       <p class="capture">自动模式会把稳定的闲聊转写提前发给当前模型。关闭后等你说完再发送。</p>
+      <details id="sight" class="measurement">
+        <summary>自主视觉</summary>
+        <p class="capture">开启后，大肥鱼按需截取所选显示器的整个屏幕，直接发给 DeepSeek，可能包含通知和私聊。无视频流。观察权限仅限本次对话。</p>
+        <select id="sight-display" aria-label="观察的显示器"><option value="">读取显示器…</option></select>
+        <label class="capture"><input id="sight-enable" type="checkbox" disabled>允许查看屏幕</label>
+        <label class="capture"><input id="sight-auto" type="checkbox">允许自主观察</label>
+        <label class="capture"><input id="sight-speak" type="checkbox" disabled>允许主动开口（开麦时）</label>
+        <div class="sight-actions">
+          <button id="sight-pause" type="button" class="secondary" disabled>暂停观察</button>
+          <button id="sight-stop" type="button" class="secondary" disabled>立即停止</button>
+        </div>
+        <p id="sight-state" class="capture" role="status">未开启</p>
+        <div id="sight-usage" class="capture"></div>
+      </details>
       <details id="acting-preview" class="measurement" hidden>
         <summary>Live2D 动作预览</summary>
         <div class="acting-picker">

@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { SightImages } from './sight-images.js';
 
 import { join } from 'node:path';
 import { Context } from '@deepseek-ai/cordis';
@@ -17,6 +18,7 @@ export class DshRuntime {
   constructor(readonly provider: string) {}
 
   async open() {
+    await this.ctx.plugin(SightImages);
     await this.ctx.plugin(LlmRuntime);
     const path = join(process.env.DSH_HOME || join(homedir(), '.dsh'), '.credentials.yaml');
     await this.ctx.plugin(Credentials, { path });

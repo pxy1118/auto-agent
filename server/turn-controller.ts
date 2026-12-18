@@ -8,6 +8,7 @@ type Candidate = {
   id: number;
   revision: number;
   ending: boolean;
+  bargeIn: boolean;
   question: boolean;
   text: string;
   reference: string;
@@ -85,6 +86,7 @@ export class TurnController {
         id: o.segment,
         revision: 0,
         ending: false,
+        bargeIn: input.active,
         question: false,
         text: '',
         reference: input.reference,
@@ -124,7 +126,10 @@ export class TurnController {
     const invalid = o.unreliable || repetitive(text);
     const ignore: Ignore | undefined = echo || (invalid && ratio > 0.35) ? 'echo' : !value ? 'empty' : undefined;
     const action = input.active ? this.barge.evaluate(o, echo, final, !ignore, !invalid && !ignore) : undefined;
-    const ending = Math.max(endpointMs(o, c.question, this.adjustment()), o.rolling ? 1000 : 0);
+    // A short takeover often precedes the actual question. Yield immediately,
+    // but allow a breath before committing the new turn, even after playback stops.
+    const continuation = c.bargeIn && !ignore && o.voicedMs <= 2200 ? 1450 : 0;
+    const ending = Math.max(endpointMs(o, c.question, this.adjustment()), o.rolling ? 1000 : 0, continuation);
     const finish = !final && !c.ending && o.silenceMs >= ending;
     if (finish) c.ending = true;
     const nod =

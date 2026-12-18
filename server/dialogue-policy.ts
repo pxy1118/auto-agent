@@ -13,6 +13,8 @@ export type HeardTurn = {
 };
 
 export type DialogueContext = {
+  visual?:{auto:boolean;scenes:string[]};
+  lastInitiative?:{text:string;afterTurn:number};
   speechMemories?: NonNullable<DialogueContext['character']>['memories'];
   recollection?: Recollection;
   preferences?: string[];
@@ -29,6 +31,7 @@ export interface ContextProvider {
   readonly revision?: number;
   visibleHistory?(history: readonly HeardTurn[]): readonly HeardTurn[];
   beginSession?(temporary?: boolean): void;
+  associate?(fact:string,signal:AbortSignal):Promise<{summary:string;when:string}[]>;
   snapshot(history: readonly HeardTurn[], latestUser: string, current?: HeardTurn): DialogueContext;
   enrich?(snapshot: DialogueContext, turn: HeardTurn, signal: AbortSignal): Promise<void>;
   memory?(turn: HeardTurn, action: string, args: Record<string, unknown>): unknown;

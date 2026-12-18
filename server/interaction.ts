@@ -49,7 +49,17 @@ export const actions = [
     'dsh_agent',
     nativeCapabilities +
       '。同一委托的全部步骤一次性交给执行器，包括顺序、最终交付与全部约束。不要拆成多次委托。若任一步需要写入，write 为 true。只读使用 read、glob、grep，禁网不能用通用 shell。已有任务的变更用 steer_task。',
-    { goal: str, ...access, opening, silent },
+    {
+      goal: str,
+      ...access,
+      opening,
+      silent,
+      desktop: {
+        type: 'boolean',
+        description:
+          '用户明确委托你操作桌面应用界面时必须为 true，将另行询问电脑操作授权，只能使用原生 Computer Use。普通看屏、读写项目文件或咨询不要用。',
+      },
+    },
     ['goal', 'write', 'network'],
   ),
   tool('inspect_task', '读取指定任务的状态、版本和完成回执。在途工作只返回进度。', { id }),
@@ -85,8 +95,40 @@ export const actions = [
   director,
   appearance,
 ];
+const invitation = {
+  invited: {
+    type: 'boolean',
+    description: '仅当用户本轮明确请你看屏幕、展示的东西或回看以前看过的画面时为 true。你自己感兴趣时必须 false。',
+  },
+};
+const frame = { type: 'integer', minimum: 1, description: '当前视觉缓存中实际存在的画面编号' };
+export const sightActions = [
+  tool('look_screen', '获取此刻整屏一张截图，回答用户展示的问题或主动看看。', invitation),
+  tool('focus_screen', '在几秒内抓三张图，观察连续变化。', invitation),
+  tool('look_again', '再拍一张，与上次或指定画面比较。', { ...invitation, frame }, ['invited']),
+  tool(
+    'look_region',
+    '只放大已有画面，区域为千分比左上宽高。',
+    {
+      ...invitation,
+      frame,
+      region: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 1000 }, minItems: 4, maxItems: 4 },
+    },
+    ['invited', 'region'],
+  ),
+  tool(
+    'recall_scene',
+    '只回看之前实际留存的一张或两张画面，未留存时如实告知。',
+    { ...invitation, frame, other: frame },
+    ['invited'],
+  ),
+  tool('attend_later', '有具体兴趣时留下一个问题，稍后自主考虑是否值得再看，不作提醒承诺。', {
+    question: str,
+    seconds: { type: 'integer', minimum: 30, maximum: 1800 },
+  }),
+];
 const ajv = new Ajv({ strict: false });
-const validators = new Map(actions.map((t) => [t.name, ajv.compile(t.parameters)]));
+const validators = new Map([...actions, ...sightActions].map((t) => [t.name, ajv.compile(t.parameters)]));
 export function parseAction(call: ToolCallBlock, available: ToolSchema[]) {
   const data: unknown = JSON.parse(call.arguments || '{}');
   if (!available.some((t) => t.name === call.name) || !validators.get(call.name)?.(data))

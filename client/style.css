@@ -362,7 +362,7 @@ button:active:enabled { transform: scale(.97); }
 }
 .settings-header h2 { font-size: 20px; }
 label.capture { display: flex; flex-direction: row-reverse; justify-content: space-between; font-weight: 500; cursor: pointer; }
-#preview, #temporary {
+#preview, #temporary, #sight input {
   appearance: none;
   position: relative;
   margin: 0;
@@ -371,7 +371,7 @@ label.capture { display: flex; flex-direction: row-reverse; justify-content: spa
   height: 21px;
   border-radius: 12px;
 }
-#preview::before, #temporary::before {
+#preview::before, #temporary::before, #sight input::before {
   content: "";
   position: absolute;
   top: 3px;
@@ -382,9 +382,11 @@ label.capture { display: flex; flex-direction: row-reverse; justify-content: spa
   background: white;
   transition: transform .16s;
 }
-#preview:checked, #temporary:checked { background: var(--ink); }
-#preview:checked::before, #temporary:checked::before { transform: translateX(14px); }
-#temporary:disabled { opacity: .6; cursor: not-allowed; }
+#preview:checked, #temporary:checked, #sight input:checked { background: var(--ink); }
+#preview:checked::before, #temporary:checked::before, #sight input:checked::before { transform: translateX(14px); }
+#temporary:disabled, #sight :disabled { opacity: .6; cursor: not-allowed; }
+#sight select:disabled { opacity: .85 }
+#sight > p { margin-block: 6px 12px }
 .memory-switch { display:flex; padding:3px; background:var(--soft); border-radius:12px; margin-bottom:10px; }
 .memory-switch button { flex:1; padding:8px; color:var(--muted); border-radius:9px; font-size:14px; }
 .memory-switch button[aria-pressed=true] { background:white; color:var(--ink); box-shadow:0 1px 3px #0001; }
@@ -403,6 +405,14 @@ label.capture + p { margin: 8px 0 20px; padding-right: 26px; }
 .dsh-prompt-buttons [value="accept"] { background: var(--ink); color: white; }
 .dsh-prompt-buttons [value="accept"]:enabled:hover { background: #383a3f; }
 .measurement { border-top: 1px solid var(--line); }
+#sight-display { font:inherit; font-size:14px; width:100%; padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--soft);color:inherit }
+#sight label { margin:14px 0; font-size:14px }
+.sight-actions { display:flex; gap:10px; margin-top:18px }
+#sight-stop, #sight-off { color:#ae3830 }
+#sight-off { background:#fff1ed; font-size:13px; white-space:nowrap; }
+#sight-usage { font-size:12px; color:var(--muted); line-height:1.8; white-space:pre-line; font-variant-numeric: tabular-nums; }
+#sight-state { margin-bottom:4px }
+@media (max-width:520px){ .masthead:has(#sight-off:not([hidden])) .connection {display:none} }
 .measurement summary {
   display: flex;
   align-items: center;
